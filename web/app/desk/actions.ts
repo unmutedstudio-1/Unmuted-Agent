@@ -3,10 +3,11 @@ import { requireOwner } from "@/lib/auth";
 import { db } from "@/lib/supabase";
 import { loadDesk, todayIst, settingsMap } from "@/lib/queue";
 import { safe } from "@/lib/safe";
+import { setFounderStatus, type StatusAction } from "@/lib/status";
 
 // The desk never sends anything. These actions only record what Abhinav did by hand.
 
-type Snapshot = { touches: any[]; founder?: { id: string; status: string; status_reason: string | null } };
+type Snapshot = { touches: any[]; founder?: { id: string; status: string; status_reason: string | null }; replyId?: string };
 
 async function guardOpen() {
   const s = await settingsMap(["pause_everything", "send_desk_paused"]);
@@ -37,7 +38,7 @@ function addWorkingDays(ymd: string, n: number): string {
 }
 
 async function touchRow(id: string) {
-  const { data } = await db().from("touches").select("id,founder_id,kind,day,due_date,status,founders(messages,first_name)").eq("id", id).single();
+  const { data } = await db().from("touches").select("id,founder_id,kind,day,due_date,status,is_test,founders(messages,first_name)").eq("id", id).single();
   if (!data) throw new Error("That action is gone.");
   return data as any;
 }
@@ -115,11 +116,15 @@ async function repliedImpl(touchId: string, channel: "linkedin" | "x") {
   const { data: open } = await sb.from("touches").select("id").eq("founder_id", t.founder_id).in("status", ["scheduled", "ready"]);
   const ids = (open ?? []).map((r) => r.id);
   const { data: f } = await sb.from("founders").select("id,status,status_reason").eq("id", t.founder_id).single();
-  const snap = { touches: await snapshotTouches(ids), founder: f as any };
+  const snap: Snapshot = { touches: await snapshotTouches(ids), founder: f as any };
   if (ids.length) await sb.from("touches").update({ status: "cancelled", skip_reason: `replied on ${channel}` }).in("id", ids);
   await sb.from("founders").update({ status: "replied", status_reason: `replied on ${channel} (Send Desk)` }).eq("id", t.founder_id);
-  await sb.from("replies").insert({ founder_id: t.founder_id, channel, text: null, handled_by_abhinav: true });
-  return { logId: await log(by, "replied", touchId, t.founder_id, snap) };
+  // The reply watcher picks this up within 2 minutes: classifies what Abhinav pastes and writes the answer.
+  const { data: r } = await sb.from("replies")
+    .insert({ founder_id: t.founder_id, channel, text: null, source: "desk", is_test: !!t.is_test, handled_by_abhinav: false })
+    .select("id").single();
+  snap.replyId = r?.id;
+  return { logId: await log(by, "replied", touchId, t.founder_id, snap), replyId: (r?.id ?? null) as string | null };
 }
 
 /** U: undo the last Done or Skip, within 30 seconds. */
@@ -135,6 +140,7 @@ async function undoImpl(logId: number) {
     await sb.from("touches").update({ ...rest, undo_until: null }).eq("id", id);
   }
   if (snap.founder) await sb.from("founders").update({ status: snap.founder.status, status_reason: snap.founder.status_reason }).eq("id", snap.founder.id);
+  if (snap.replyId) await sb.from("replies").delete().eq("id", snap.replyId).eq("source", "desk");
   await log(by, "undo", row.touch_id, row.founder_id, { touches: [] }, `undo ${row.action} #${row.id}`);
   return { ok: true };
 }
@@ -144,3 +150,34 @@ export async function skip(touchId: string, reason: 1 | 2 | 3 | 4) { return safe
 export async function notConnected(touchId: string) { return safe(() => notConnectedImpl(touchId)); }
 export async function replied(touchId: string, channel: "linkedin" | "x") { return safe(() => repliedImpl(touchId, channel)); }
 export async function undo(logId: number) { return safe(() => undoImpl(logId)); }
+
+// ---------------------------------------------------------------- takeover card (section 9)
+
+/** What they said, pasted on the takeover card. The watcher classifies it and writes the answer. */
+async function saveReplyTextImpl(replyId: string, text: string) {
+  await requireOwner();
+  const clean = text.trim().slice(0, 8000);
+  if (!clean) throw new Error("Paste what they said first.");
+  const { error } = await db().from("replies").update({ text: clean, processed_at: null, classification: null, suggested_answer: null })
+    .eq("id", replyId).eq("source", "desk");
+  if (error) throw new Error(error.message);
+  return {};
+}
+
+/** Interested / Not now / Lost / Back to active (9.2 steps 4 and 5). */
+async function setStatusImpl(founderId: string, action: StatusAction) {
+  const by = await requireOwner();
+  const r = await setFounderStatus(founderId, action, `Send Desk, ${by}`);
+  return { recheck: r.recheck, restored: r.restored };
+}
+
+/** Abhinav answered: the card leaves "Reply now". */
+async function markAnsweredImpl(replyId: string) {
+  await requireOwner();
+  await db().from("replies").update({ handled_by_abhinav: true }).eq("id", replyId);
+  return {};
+}
+
+export async function saveReplyText(replyId: string, text: string) { return safe(() => saveReplyTextImpl(replyId, text)); }
+export async function setStatus(founderId: string, action: StatusAction) { return safe(() => setStatusImpl(founderId, action)); }
+export async function markAnswered(replyId: string) { return safe(() => markAnsweredImpl(replyId)); }

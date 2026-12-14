@@ -2,8 +2,39 @@ import { io } from "next/cache";
 import { db } from "./supabase";
 import "server-only";
 
-import type { Kind, Card, Desk } from "./types";
-export type { Kind, Card, Desk } from "./types";
+import type { Kind, Card, Desk, ReplyCard } from "./types";
+export type { Kind, Card, Desk, ReplyCard } from "./types";
+
+const REPLY_LABEL: Record<string, string> = {
+  details: "Yes, send the details", price: "How much?", not_now: "Not right now", in_house: "We do it ourselves",
+  how_email: "How did you get my email?", stop: "Not interested / stop", other: "Something else",
+};
+
+/** Section 9: every founder who replied and is waiting for an answer, newest reply each. */
+async function loadReplies(): Promise<ReplyCard[]> {
+  const { data } = await db().from("replies")
+    .select("id,founder_id,channel,received_at,text,classification,suggested_answer,processed_at,thread_url,is_test, founders!inner(first_name,last_name,company,yc_batch,photo_url,status,recheck_date,page_views)")
+    .eq("kind", "reply").eq("handled_by_abhinav", false).not("founder_id", "is", null)
+    .in("founders.status", ["replied", "interested", "not_now"])
+    .order("received_at", { ascending: false }).limit(50);
+  const seen = new Set<string>();
+  const out: ReplyCard[] = [];
+  for (const r of (data ?? []) as any[]) {
+    if (seen.has(r.founder_id)) continue;
+    seen.add(r.founder_id);
+    const f = r.founders;
+    out.push({
+      replyId: r.id, founderId: r.founder_id, firstName: f.first_name, name: [f.first_name, f.last_name].filter(Boolean).join(" "),
+      company: f.company, batch: f.yc_batch, photo: f.photo_url, channel: r.channel, receivedAt: r.received_at, text: r.text,
+      label: r.classification ? REPLY_LABEL[r.classification] ?? null : null, answer: r.suggested_answer,
+      pending: !r.processed_at,
+      threadUrl: r.thread_url ?? (r.channel === "linkedin" ? "https://www.linkedin.com/messaging/" : r.channel === "x" ? "https://x.com/messages" : null), status: f.status, recheck: f.recheck_date,
+      pageViews: Number(f.page_views ?? 0), test: !!r.is_test,
+    });
+  }
+  // Interested first: they should hear back within the hour (9.2).
+  return out.sort((a, b) => Number(b.status === "interested") - Number(a.status === "interested") || a.receivedAt.localeCompare(b.receivedAt));
+}
 
 const ORDER: Kind[] = ["li_request", "li_message", "x_follow", "x_dm"];
 const STOPPED = ["held", "replied", "interested", "call", "pilot_paid", "client", "not_now", "lost", "do_not_contact", "finished"];
@@ -112,5 +143,5 @@ export async function loadDesk(): Promise<Desk> {
     return true;
   });
 
-  return { cards, paused: { everything: s.pause_everything === true, desk: s.send_desk_paused !== false }, caps, today };
+  return { replies: await loadReplies(), cards, paused: { everything: s.pause_everything === true, desk: s.send_desk_paused !== false }, caps, today };
 }

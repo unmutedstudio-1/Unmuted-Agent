@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { SECONDS, type Card, type Desk as DeskData } from "@/lib/types";
 import { done, skip, notConnected, replied, undo, refresh } from "./actions";
 import { Chevron, em } from "@/components/ui";
+import ReplyNow, { PasteReply } from "./ReplyNow";
 
 const KIND_LABEL: Record<Card["kind"], string> = {
   li_request: "LinkedIn request", li_message: "LinkedIn message", x_follow: "X follow", x_dm: "X DM",
@@ -38,7 +39,7 @@ export default function Desk({ initial }: { initial: DeskData }) {
   const [last, setLast] = useState<Last | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
-  const [takeover, setTakeover] = useState<Card | null>(null);
+  const [takeover, setTakeover] = useState<{ card: Card; replyId: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const mine = useRef(new Set<string>());     // touches this tab acted on, so a refresh can tell what vanished on its own
@@ -115,6 +116,9 @@ export default function Desk({ initial }: { initial: DeskData }) {
 
   const onKey = useCallback((e: React.KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Typing in a box (pasting a reply) is never a desk key.
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT") return;
     const k = e.key.toLowerCase();
     if (k === "?") { setHelp((h) => !h); return; }
     if (help && k === "escape") { setHelp(false); return; }
@@ -143,7 +147,12 @@ export default function Desk({ initial }: { initial: DeskData }) {
     else if (k === "r") {
       const ids = cards.filter((x) => x.founderId === c.founderId).map((x) => x.touchId);
       const who = c;
-      run(`${c.firstName} replied: every touch stopped`, () => replied(c.touchId, c.channel), ids).then((ok) => { if (ok) setTakeover(who); });
+      let replyId: string | null = null;
+      run(`${c.firstName} replied: every touch stopped`, async () => {
+        const r = await replied(c.touchId, c.channel);
+        if (r.ok) replyId = r.replyId;
+        return r;
+      }, ids).then((ok) => { if (ok) { setTakeover({ card: who, replyId }); pull(); } });
     } else if (k === "u" && last && canUndo) {
       setBusy(true);
       undo(last.logId).then(async (r) => {
@@ -151,7 +160,7 @@ export default function Desk({ initial }: { initial: DeskData }) {
         setLast(null); setDoneCount(0); mine.current.clear(); setData(await refresh()); setI(0);
       }).catch(() => setError("Couldn't undo.")).finally(() => setBusy(false));
     }
-  }, [c, cards, locked, paused, busy, skipping, help, takeover, last, canUndo, open, run]);
+  }, [c, cards, locked, paused, busy, skipping, help, takeover, last, canUndo, open, run, pull]);
 
 
   return (
@@ -186,6 +195,10 @@ export default function Desk({ initial }: { initial: DeskData }) {
       {notes.map((n, k) => (
         <p key={k} className="up-pill mt-4">{n}</p>
       ))}
+
+      {/* Section 9: replies come before new sends */}
+      <ReplyNow replies={data.replies} onChange={pull} />
+      {data.replies.length > 0 && <p className="up-mute mt-12 text-[0.85rem]">Then today&apos;s actions</p>}
 
       {!c ? (
         <div className="up-card up-rise mt-8 px-8 py-16 text-center">
@@ -280,9 +293,12 @@ export default function Desk({ initial }: { initial: DeskData }) {
       {takeover && (
         <div className="fixed inset-0 z-40 grid place-items-center p-5" style={{ background: "rgba(0,0,0,.55)" }} onClick={() => setTakeover(null)}>
           <div className="up-card up-rise w-full max-w-md p-8" style={{ background: "var(--bg-2)" }} onClick={(e) => e.stopPropagation()}>
-            <h3 className="up-display text-[1.7rem] leading-[1.1]">{takeover.firstName} replied. {em("It's yours now.")}</h3>
-            <p className="up-mute mt-3 text-[0.95rem]">Every email, LinkedIn and X touch for {takeover.firstName} is stopped. Answer on {takeover.channel === "x" ? "X" : "LinkedIn"} yourself. The full takeover card with a suggested answer comes with the reply watcher (section 9).</p>
-            <button onClick={() => setTakeover(null)} className="up-btn up-btn-light mt-6 px-6 py-3">Back to the queue <Chevron /></button>
+            <h3 className="up-display text-[1.7rem] leading-[1.1]">{takeover.card.firstName} replied. {em("It's yours now.")}</h3>
+            <p className="up-mute mt-3 text-[0.95rem]">Every email, LinkedIn and X touch for {takeover.card.firstName} is stopped, and nothing else goes out until you set them back to active. Answer on {takeover.card.channel === "x" ? "X" : "LinkedIn"} yourself.</p>
+            {takeover.replyId && (
+              <PasteReply replyId={takeover.replyId} firstName={takeover.card.firstName} autoFocus onSaved={() => { setTakeover(null); pull(); }} />
+            )}
+            <button onClick={() => setTakeover(null)} className="up-btn up-btn-ghost mt-4 px-5 py-2.5">{takeover.replyId ? "Skip, back to the desk" : "Back to the queue"} <Chevron /></button>
           </div>
         </div>
       )}

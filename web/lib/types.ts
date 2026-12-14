@@ -24,7 +24,30 @@ export type Card = {
   fallbackUrl: string | null;
 };
 
+/** Section 9 takeover card: a founder who replied and is waiting for Abhinav's answer. */
+export type ReplyCard = {
+  replyId: string;
+  founderId: string;
+  firstName: string;
+  name: string;
+  company: string;
+  batch: string | null;
+  photo: string | null;
+  channel: "email" | "linkedin" | "x" | "plan_page";
+  receivedAt: string;
+  text: string | null;
+  label: string | null;          // what the reply looks like (8.8)
+  answer: string | null;         // suggested answer, null while it's being written
+  pending: boolean;              // the watcher hasn't classified it yet
+  threadUrl: string | null;
+  status: string;
+  recheck: string | null;
+  pageViews: number;
+  test: boolean;
+};
+
 export type Desk = {
+  replies: ReplyCard[];
   cards: Card[];
   paused: { everything: boolean; desk: boolean };
   caps: Record<"li_request" | "x_follow" | "x_dm", { cap: number; used: number }>;

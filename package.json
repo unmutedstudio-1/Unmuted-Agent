@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "import:dnc": "node --env-file=.env --import tsx scripts/import-contacted.ts",
     "add:founder": "node --env-file=.env --import tsx scripts/add-founder.ts",
-    "report": "node --env-file=.env --import tsx scripts/report-founders.mts"
+    "report": "node --env-file=.env --import tsx scripts/report-founders.mts",
+    "fake-replies": "node --env-file=.env --import tsx scripts/dev/fake-replies.ts"
   },
   "dependencies": {
     "@trigger.dev/sdk": "4.9.7"
