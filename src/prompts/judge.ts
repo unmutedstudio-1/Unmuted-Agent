@@ -29,12 +29,17 @@ Score with this rubric:
    3 = needs real edits somewhere. 2 = most of it needs work. 1 = no.
    Score the weakest piece, not the average.
 
-4. unsupported: every factual claim (numbers, names, dates, customers,
-   funding, results, what the product does, anything the founder did,
-   said, believed or felt) must be supported by the research. Rewording is
-   fine. List each claim the research doesn't support. Be strictest about
-   the founder's own experience. Also list any first-person line that
-   gives them a belief, lesson or feeling the research doesn't show.
+4. Claims, split in two (Abhinav, Dec 14):
+   "wrong_facts" (each one fails the founder): a fact the research doesn't
+   support or gets wrong. Numbers, dates, career history, the order of
+   events, company or product claims, customer counts, who did what,
+   results, funding. Also anything that contradicts their stated views,
+   and any quoted words that differ from what they actually said.
+   "voice_liberties" (allowed, listed for the record only): a plausible
+   feeling or opinion in their voice that fits their public stance, and
+   small wording around a quote. These never fail the founder.
+   When unsure whether a line is a fact or a feeling: if it states
+   something checkable about the world, it is a fact.
    "messages" holds only the per-founder line of each message (the rest
    is fixed copy and is not yours to check). Check that each line says
    only what the founder actually said or posted; x_dm_refers_to_post is
@@ -49,5 +54,6 @@ Return ONLY this JSON:
   "hook_specific": {"pass": true, "why": ""},
   "not_generic": {"score": 4, "why": "", "weakest": ""},
   "would_post": {"score": 4, "why": "", "weakest": ""},
-  "unsupported": [{"where": "", "claim": "", "problem": ""}]
+  "wrong_facts": [{"where": "", "claim": "", "problem": ""}],
+  "voice_liberties": [{"where": "", "line": ""}]
 }`;

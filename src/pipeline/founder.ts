@@ -34,7 +34,7 @@ const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9$%]+/g, " ").trim()
 
 type Repair = {
   edits?: { old: string; new: string }[];
-  posts?: { index: number; text: string; ids: string[] }[];
+  posts?: { index: number; text: string; ids: string[]; quote_id?: string; quote?: string }[];
   video_ideas?: { index: number; hook: string; covers: string; ids: string[] }[];
   topics?: { index: number; topic: string; from_id: string; their_line: string }[];
   email_line?: string | null; where?: string | null; known_for?: string | null; drop_email_quote?: boolean;
@@ -68,7 +68,7 @@ function applyRepair(w: Written, r: Repair, scope: ReturnType<typeof scopeOf>): 
   const missed: string[] = [];
   const tidy = (t: string) => t.replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n").replace(/\n +/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   const ok = (set: Set<number>, i: number, what: string) => (scope.any || set.has(i) ? true : (refused.push(`${what} ${i}`), false));
-  for (const p of r.posts ?? []) if (out.posts[p.index - 1] && p.text && ok(scope.posts, p.index, "post")) { out.posts[p.index - 1] = { text: p.text.trim(), ids: p.ids ?? out.posts[p.index - 1].ids }; changed.push(`post ${p.index}`); }
+  for (const p of r.posts ?? []) if (out.posts[p.index - 1] && p.text && ok(scope.posts, p.index, "post")) { out.posts[p.index - 1] = { text: p.text.trim(), ids: p.ids ?? out.posts[p.index - 1].ids, quote_id: p.quote_id ?? out.posts[p.index - 1].quote_id, quote: p.quote ?? out.posts[p.index - 1].quote }; changed.push(`post ${p.index}`); }
   for (const v of r.video_ideas ?? []) if (out.video_ideas[v.index - 1] && v.hook && ok(scope.videos, v.index, "video idea")) { out.video_ideas[v.index - 1] = { hook: v.hook, covers: v.covers, ids: v.ids ?? [] }; changed.push(`video idea ${v.index}`); }
   for (const t of r.topics ?? []) if (out.topics[t.index - 1] && t.topic && ok(scope.topics, t.index, "topic")) { out.topics[t.index - 1] = { topic: t.topic, from_id: t.from_id, their_line: t.their_line }; changed.push(`topic ${t.index}`); }
   if (r.email_line) { if (scope.any || scope.emailLine) { out.email_line = r.email_line; changed.push("email line"); } else refused.push("email line"); }
@@ -323,13 +323,17 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
     let xTopic: { topic: string; url: string } | null = null;
     const xPosts = (research.already_posted ?? []).filter((p: any) => /(^|\/\/)(www\.)?(x|twitter)\.com\//.test(p.url ?? ""));
     if (hasX) {
+      // Their own X posts from the last 60 days, newest first; the model picks the newest about their work.
+      const since = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
       const latest = (research.already_posted ?? [])
-        .filter((p: any) => /(^|\/\/)(www\.)?(x|twitter)\.com\//.test(p.url ?? "") && !/^(@|rt @)/i.test((p.text ?? "").trim()) && (p.text ?? "").split(/\s+/).length >= 6)
-        .sort((x: any, y: any) => String(y.date ?? "").localeCompare(String(x.date ?? "")))[0];
-      if (latest) {
-        const t = (await chat(spend, String(settings.model_research), X_TOPIC_PROMPT, latest.text.slice(0, 1500), { maxTokens: 400, label: "x topic", effort: "minimal" }))
-          .trim().toLowerCase().replace(/["'.]/g, "").replace(/[–—]/g, " ").split("\n")[0].trim();
-        if (t && t.split(/\s+/).length <= 8) xTopic = { topic: t, url: latest.url };
+        .filter((p: any) => /(^|\/\/)(www\.)?(x|twitter)\.com\//.test(p.url ?? "") && !/^(@|rt @)/i.test((p.text ?? "").trim()) && String(p.date ?? "") >= since)
+        .sort((x: any, y: any) => String(y.date ?? "").localeCompare(String(x.date ?? ""))).slice(0, 10);
+      if (latest.length) {
+        const pick = await chatJson<{ index: number | null; topic: string | null }>(spend, String(settings.model_research), X_TOPIC_PROMPT,
+          latest.map((p: any, i: number) => `${i + 1}. (${p.date}) ${String(p.text).slice(0, 600)}`).join("\n\n"), { maxTokens: 600, label: "x topic", effort: "minimal" });
+        const chosen = pick.index ? latest[pick.index - 1] : null;
+        const t = (pick.topic ?? "").trim().toLowerCase().replace(/["'.]/g, "").replace(/[–—]/g, " ");
+        if (chosen && t && t.split(/\s+/).length <= 8) xTopic = { topic: t, url: chosen.url };
       }
     }
 
@@ -341,6 +345,7 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
     const codeOf = (w: Written, messages: ReturnType<typeof messagesOf>) => codeChecks({
       w, ids, group, messages, emailStatus: email.status, postRule: POST_RULES[mode], companyFactIds, theirIds,
       alreadyPosted: (research.already_posted ?? []).map((p: any) => String(p.text ?? "")),
+      quotes: new Map(research.voice_samples.map((q: any) => [q.id, String(q.text)])),
       identity: { name, company: yc.name, batch: yc.batch, ycNames: yc.founders.map((f) => f.name), ycCompany: yc.name, ycBatch: yc.batch },
     });
 
@@ -364,7 +369,8 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
         { check: "hook_specific", pass: !!judge.hook_specific?.pass, detail: judge.hook_specific?.why ?? "", onFail: "rewrite" },
         { check: "not_website_or_generic", pass: Number(judge.not_generic?.score) >= pass, detail: `score ${judge.not_generic?.score}: ${judge.not_generic?.why ?? ""} ${judge.not_generic?.weakest ?? ""}`.trim(), onFail: "rewrite" },
         { check: "would_post_today", pass: Number(judge.would_post?.score) >= pass, detail: `score ${judge.would_post?.score}: ${judge.would_post?.why ?? ""} ${judge.would_post?.weakest ?? ""}`.trim(), onFail: "rewrite" },
-        { check: "claims_supported", pass: !(judge.unsupported ?? []).length, detail: (judge.unsupported ?? []).map((u: any) => `${u.where}: "${u.claim}" (${u.problem})`).join("; "), onFail: "rewrite" },
+        // Hard fail: wrong or unsupported facts only. Voice liberties are recorded, never failed.
+        { check: "claims_supported", pass: !(judge.wrong_facts ?? []).length, detail: (judge.wrong_facts ?? []).map((u: any) => `${u.where}: "${u.claim}" (${u.problem})`).join("; "), onFail: "rewrite" },
       ];
     };
     const JUDGE_CHECKS = ["hook_specific", "not_website_or_generic", "would_post_today", "claims_supported"];
@@ -405,7 +411,7 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
       if (done || !written.hook || result.failing.some((c) => c.onFail === "hold")) break;
       const HINTS: Record<string, string> = {
         message_lengths: " (the LinkedIn message and email 1 are built from email_line: shorten email_line, 4 to 10 words)",
-        claims_supported: " (lines under messages come from email_line, or from x_dm_topic for the X DM: fix those fields)",
+        claims_supported: " (fix only the wrong facts; never change the words inside a quote. Lines under messages come from email_line, or x_dm_topic for the X DM)",
       };
       const problems = result.failing.map((c) => `- ${c.check}: ${c.detail}${HINTS[c.check] ?? ""}`).join("\n");
       const scope = scopeOf(result.failing.map((c) => `${c.check}: ${c.detail}`));

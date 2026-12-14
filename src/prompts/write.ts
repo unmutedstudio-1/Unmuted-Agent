@@ -13,15 +13,15 @@ export type PostMode = "full" | "thin" | "old_app";
 // full: 3 posts of 100 to 140 words. thin (fewer than 3 quotes of theirs): 2 short casual posts.
 // old_app: the old app's length (700 to 1500 characters, three lengths), only for comparison runs.
 export const POST_RULES: Record<PostMode, { count: number; min: number; max: number }> = {
-  full: { count: 3, min: 80, max: 150 },
+  full: { count: 3, min: 60, max: 150 },
   thin: { count: 2, min: 35, max: 100 },
   old_app: { count: 3, min: 0, max: 10000 },
 };
 
 const POSTS_RULE: Record<PostMode, string> = {
-  full: `- posts: exactly 3, each 100 to 140 words. Count the words of every post
-  before you return: under 80 or over 150 fails the check, so aim for about
-  120. Make them longer with more of their own story, never with padding.`,
+  full: `- posts: exactly 3, each 80 to 130 words. Count the words of every post
+  before you return: under 60 or over 150 fails the check, so aim for about
+  100. Never pad.`,
   thin: `- posts: exactly 2, each 40 to 90 words. We have little of their own
   writing, so keep them short and casual, in the voice of their real posts
   (see voice_samples and ALREADY POSTED): plain, a little informal, no
@@ -105,13 +105,23 @@ ${audienceRule}
   plain, with a contrast. "covers": one line on what the video covers,
   in their voice. Not a script. "ids": the facts or quotes it uses.
 ${POSTS_RULE[mode]}
-  Build every post around the founder's own words or story: one of their
-  quotes, opinions or things they did is the spine of each post, and its
-  id (a q id or a founder fact) goes in "ids". At most 2 product facts
-  (company facts) per post. Never restate the website's feature list,
-  pricing, integrations or setup steps. Never a post about something they
-  already announced (see ALREADY POSTED). Different shapes and different
-  endings, and no closing slogan. "ids": every fact and quote it uses.
+  Every post is anchored on one of their real quotes (Abhinav, Dec 14):
+  - Pick a quote (a q id) and put a piece of it in the post WORD FOR WORD,
+    at least 6 words (or the whole quote if it is shorter), exactly as in
+    voice_samples: same words, same order, same spelling and capitals.
+    Never edit, trim inside or "clean up" the quote. Put it in quotation
+    marks or let it stand as its own line. "quote_id" is its id and
+    "quote" is the exact piece you used.
+  - Never open the post with the quote. Set it up in a line first.
+  - Around it, only plain facts from the research (what happened, numbers,
+    who did what), at most 2 product facts (company facts). A feeling or
+    opinion in their voice is fine only if it fits what they have said
+    publicly. Never invent a number, date, job, order of events, customer
+    or product claim.
+  - Use a different quote for each post when there are enough quotes.
+  - Never restate the website's feature list, pricing or setup steps.
+    Never a post about something they already announced. Different
+    shapes, no closing slogan. "ids": every fact and quote it uses.
 
 ## How it reads
 - Short sentences, mostly 5 to 14 words, never over 20.
@@ -149,7 +159,7 @@ Return ONLY this JSON:
   "topics": [{"topic": "", "from_id": "q1", "their_line": ""}],
   "audiences": [{"who": "", "needs": "", "where": "linkedin"}],
   "video_ideas": [{"hook": "", "covers": "", "ids": ["f1"]}],
-  "posts": [{"text": "", "ids": ["f2", "q1"]}]
+  "posts": [{"text": "", "quote_id": "q1", "quote": "", "ids": ["f2", "q1"]}]
 }`;
 }
 
@@ -170,7 +180,10 @@ Ways to fix, smallest first:
   post as a whole (built on the website, too many product facts, wrong
   length, opens with their published words, reads generic). Give its
   "index", the new "text" and its "ids". Keep the length rules you are
-  told. Build it on their own words or story, at most 2 product facts.
+  told. A rewritten post keeps a piece of one of their quotes word for word
+  (at least 6 words, never edited, never the opening line), with
+  "quote_id" and "quote" set, and at most 2 product facts. Never touch the
+  words inside a quote when fixing a sentence around it.
 - "video_ideas" / "topics": same, by index, only if flagged.
 - "email_line", "where", "known_for": a new value only if flagged.
   "drop_email_quote": true if the email quote was flagged.
@@ -184,11 +197,15 @@ number. No em or en dashes, no semicolons, no exclamation marks, no "not X,
 it's Y" shapes, nothing about what a website page says.
 
 Return ONLY this JSON (leave out what you don't change):
-{"edits": [{"old": "", "new": ""}], "posts": [{"index": 1, "text": "", "ids": []}],
+{"edits": [{"old": "", "new": ""}], "posts": [{"index": 1, "text": "", "quote_id": "q1", "quote": "", "ids": []}],
  "video_ideas": [{"index": 1, "hook": "", "covers": "", "ids": []}],
  "topics": [{"index": 1, "topic": "", "from_id": "q1", "their_line": ""}],
  "email_line": null, "where": null, "known_for": null, "drop_email_quote": false, "x_dm_topic": null}`;
 
-export const X_TOPIC_PROMPT = `Say what this X post is about in 2 to 6 plain lowercase words, to finish
-the sentence "liked your post on ...". Use only what the post itself says:
-add nothing it doesn't say. No quotes, no period, no dashes. Only the words.`;
+export const X_TOPIC_PROMPT = `You get a founder's recent X posts, newest first, numbered. Pick the newest
+one that is about their own work, product or company. Skip congratulations,
+jokes, replies, and posts about other people's companies or products.
+
+Return ONLY this JSON:
+{"index": 1, "topic": "2 to 6 plain lowercase words finishing 'liked your post on ...', saying only what that post says"}
+or {"index": null, "topic": null} if none of them is about their work.`;

@@ -72,10 +72,13 @@ export function buildMessages(m: MessageInput) {
     },
     x_dm: {
       day: 6, due: m.dates.x_dm, only_after_signal: true,
-      text: m.hasX && m.xDmTopic
-        ? `Hey ${m.firstName}, liked your post on ${m.xDmTopic}.\n\nI mapped out what ${m.company} could be known for, with your first videos and posts.\n\nWant the link?`
+      // No post about their work in the last 60 days: the topic line is left out (Abhinav, Dec 14).
+      text: m.hasX
+        ? m.xDmTopic
+          ? `Hey ${m.firstName}, liked your post on ${m.xDmTopic}.\n\nI mapped out what ${m.company} could be known for, with your first videos and posts.\n\nWant the link?`
+          : `Hey ${m.firstName},\n\nI mapped out what ${m.company} could be known for, with your first videos and posts.\n\nWant the link?`
         : null,
-      skip: m.hasX ? (m.xDmTopic ? null : "no recent X post to mention") : "no X account",
+      skip: m.hasX ? null : "no X account",
     },
     email_3: {
       day: 10, due: m.dates.email_3, same_thread: true,

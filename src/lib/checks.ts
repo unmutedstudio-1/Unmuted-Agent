@@ -106,7 +106,7 @@ export type Written = {
   topics: { topic: string; from_id: string; their_line: string }[];
   audiences: { who: string; needs: string; where: string }[];
   video_ideas: { hook: string; covers: string; ids: string[] }[];
-  posts: { text: string; ids: string[] }[];
+  posts: { text: string; ids: string[]; quote_id?: string; quote?: string }[];
   x_dm_topic: string | null; x_dm_source: string | null;
 };
 
@@ -115,6 +115,7 @@ export function codeChecks(args: {
   postRule: { count: number; min: number; max: number };
   companyFactIds: Set<string>; // facts about the company (product facts)
   theirIds: Set<string>;       // their own words (q ids) and facts about the founder
+  quotes?: Map<string, string>; // q id -> their exact words
   alreadyPosted?: string[];    // texts of posts they already published
   messages: ReturnType<typeof import("./messages").buildMessages>;
   identity: { name: string; company: string; batch: string; ycNames: string[]; ycCompany: string; ycBatch: string };
@@ -145,11 +146,19 @@ export function codeChecks(args: {
   w.posts.forEach((p, i) => { const n = words(p.text); if (n < rule.min || n > rule.max) shape.push(`post ${i + 1} is ${n} words (${rule.min} to ${rule.max})`); });
   push("shape_and_post_length", shape.length === 0, shape.join("; "), "rewrite");
 
-  // Posts are built on their own words or story, with at most 2 product facts (Abhinav, Dec 14).
+  // Every post is anchored on a real quote of theirs, kept word for word, plus at most
+  // 2 product facts (Abhinav, Dec 14). Only quote marks and spacing are normalised.
+  const exact = (t: string) => t.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, " ").trim();
   const spine: string[] = [];
   w.posts.forEach((p, i) => {
     const list = p.ids ?? [];
-    if (!list.some((id) => args.theirIds.has(id))) spine.push(`post ${i + 1} cites none of their own words or story`);
+    const source = p.quote_id ? args.quotes?.get(p.quote_id) : undefined;
+    const piece = exact(p.quote ?? "").replace(/^["']|["']$/g, "");
+    const need = Math.min(6, (exact(source ?? "").match(/\S+/g) ?? []).length);
+    if (!source) spine.push(`post ${i + 1} isn't anchored on one of their quotes (quote_id ${p.quote_id ?? "missing"})`);
+    else if ((piece.match(/\S+/g) ?? []).length < need) spine.push(`post ${i + 1} uses under ${need} words of quote ${p.quote_id}`);
+    else if (!exact(source).includes(piece)) spine.push(`post ${i + 1} changes the words of quote ${p.quote_id}: "${piece}" isn't in it word for word`);
+    else if (!exact(p.text).includes(piece)) spine.push(`post ${i + 1} doesn't contain its quote ${p.quote_id} word for word`);
     const product = list.filter((id) => args.companyFactIds.has(id)).length;
     if (product > 2) spine.push(`post ${i + 1} uses ${product} product facts (2 at most)`);
   });

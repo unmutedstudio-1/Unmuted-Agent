@@ -27,7 +27,7 @@ for (const f of rows as any[]) {
   L.push(`### What you'd be known for`, ...(a.topics ?? []).map((t: any) => t.their_line ? `- ${t.topic}  \n  _their line (${t.from_id}):_ "${t.their_line}"` : `- ${t.topic}`), "");
   L.push(`### Who it reaches`, ...(a.audience ?? []).map((x: any) => `- **${x.who}** (${x.where}): ${x.needs}`), "");
   L.push(`### Video ideas`, ...(a.video_ideas ?? []).map((v: any, i: number) => `${i + 1}. **${v.hook}**  \n   ${v.covers} _(${(v.ids ?? []).join(", ")})_`), "");
-  L.push(`### Posts`, ...(a.posts ?? []).flatMap((p: any, i: number) => [`**Post ${i + 1}** _(${(p.ids ?? []).join(", ")}, ${(p.text.match(/\S+/g) ?? []).length} words)_`, "", p.text, ""]));
+  L.push(`### Posts`, ...(a.posts ?? []).flatMap((p: any, i: number) => [`**Post ${i + 1}** _(${(p.ids ?? []).join(", ")}, ${(p.text.match(/\S+/g) ?? []).length} words${p.quote_id ? `, anchored on ${p.quote_id}: "${p.quote}"` : ""})_`, "", p.text, ""]));
   if (plan.timeline) L.push(`### Your two weeks`, `Kit ships ${plan.timeline.kit_ships} · first recording ${plan.timeline.first_recording} · first live ${plan.timeline.first_live} · recap ${plan.timeline.recap} · rolls into Unmuted 90 ${plan.timeline.rolls_over}`, "");
   L.push(`### Messages (section 8)`);
   for (const [k, v] of Object.entries(m) as [string, any][]) {
