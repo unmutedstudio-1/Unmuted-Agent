@@ -7,3 +7,4 @@ dist
 # the old app's contact export holds personal data: keep it out of git
 contacted_export*.csv
 *.csv
+reports/

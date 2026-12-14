@@ -37,7 +37,11 @@ export function normXHandle(v?: string | null): string | null {
   return /^[a-z0-9_]{1,15}$/.test(h) ? h : null;
 }
 
+/** "ChampionEffect, Inc." -> "championeffect". Drops legal suffixes so names match across sources. */
 export function normCompany(v?: string | null): string | null {
-  const s = (v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  let s = (v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const suffix = /[\s,]+(inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corporation|co|gmbh|pbc|plc|sas|bv|pte)\.?$/;
+  while (suffix.test(s)) s = s.replace(suffix, "");
+  s = s.replace(/[.,]+$/, "").trim();
   return s || null;
 }
