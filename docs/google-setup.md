@@ -20,7 +20,7 @@ One service account sends and reads for every sending mailbox. No mailbox passwo
 1. Menu: **IAM & Admin**, then **Service Accounts**, then **Create service account**.
 2. Name: `unmuted-sender`. Click **Create and continue**, skip the roles, then **Done**.
 3. Click the new account, open the **Keys** tab, then **Add key**, **Create new key**, **JSON**, **Create**. A `.json` file downloads. Keep it private.
-   - If Google says *"Service account key creation is disabled"*: Menu **IAM & Admin**, then **Organization Policies**. Find **Disable service account key creation** (`iam.disableServiceAccountKeyCreation`), click **Manage policy**, choose **Override parent's policy**, add a rule set to **Off**, and save. You need the "Organization Policy Administrator" role; as the Workspace super admin you can grant it to yourself under IAM. Then repeat step 3.
+   - If Google says *"Service account key creation is disabled"*: Menu **IAM & Admin**, then **Organization Policies**. Find **Disable service account key creation**. There may be two with that name: the one the error names (`iam.managed.disableServiceAccountKeyCreation`) and the older `iam.disableServiceAccountKeyCreation`; turn off both if both are enforced. Do it on the project, not the whole organization: click **Manage policy**, choose **Override parent's policy**, add a rule set to **Off**, and save. You need the "Organization Policy Administrator" role; as the Workspace super admin you can grant it to yourself under IAM. Then repeat step 3.
 4. On the service account's **Details** tab, copy the **Unique ID** (a long number). That is its Client ID.
 
 ## Part 3. Allow it in Google Workspace (about 3 minutes)

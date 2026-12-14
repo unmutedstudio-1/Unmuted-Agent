@@ -18,7 +18,7 @@ export async function proxy(request: NextRequest) {
   const { data } = await sb.auth.getUser();
   const path = request.nextUrl.pathname;
   // /api/telegram has its own two locks (secret header + chat id) instead of a login.
-  const open = path.startsWith("/login") || path.startsWith("/auth") || path === "/api/telegram";
+  const open = path.startsWith("/login") || path.startsWith("/auth") || path === "/api/telegram" || path === "/privacy";
   if (!data.user && !open) return NextResponse.redirect(new URL("/login", request.url));
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
