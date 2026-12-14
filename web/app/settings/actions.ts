@@ -7,7 +7,7 @@ import { safe } from "@/lib/safe";
 
 // 7.9: every change is written with who made it; the settings trigger logs old and new values.
 const SPEC_CAPS: Record<string, number> = { cap_linkedin_requests: 20, cap_x_follows: 20, cap_x_dms: 10 };
-const SWITCHES = ["email_paused", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything"];
+const SWITCHES = ["email_paused", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything", "warmup_paused"];
 const TEXTS = ["stripe_payment_link", "booking_link"];
 
 async function put(key: string, value: unknown, by: string) {

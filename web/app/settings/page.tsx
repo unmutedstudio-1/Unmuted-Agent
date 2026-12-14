@@ -9,7 +9,7 @@ import Mailboxes from "./Mailboxes";
 
 
 const KEYS = ["email_paused", "email1_opener", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything",
-  "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link", "mailbox_warmup_ramp"];
+  "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link", "mailbox_warmup_ramp", "warmup_paused"];
 
 function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
   return (
@@ -54,6 +54,8 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
               help="Stops all email, posting and the Send Desk at once. Replies are still watched and alerted." />
             <Switch k="email_paused" value={s.email_paused !== false} invert title="Email sending"
               help='Off until you turn it on. Needs the email 1 opener set to "media_team" below.' />
+            <Switch k="warmup_paused" value={s.warmup_paused === true} invert title="Mailbox warm-up"
+              help="Daily emails between your own mailboxes and abhinav@unmutedstudio.com, 2 a day per mailbox rising to 10. Never emails founders." />
             <Switch k="send_desk_paused" value={s.send_desk_paused !== false} invert title="Send Desk"
               help="While off, the desk shows the queue as a preview and logs nothing." />
             <Switch k="content_paused" value={s.content_paused !== false} invert title="Content engine"

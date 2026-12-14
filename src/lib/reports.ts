@@ -3,6 +3,7 @@
 
 import { addDays, todayIst } from "./dates";
 import { selectRows } from "./supabase";
+import { warmupLine } from "./warmup";
 
 const SECONDS: Record<string, number> = { li_request: 8, li_message: 12, x_follow: 5, x_dm: 10 };
 const STOPPED = "(held,replied,interested,call,pilot_paid,client,not_now,lost,do_not_contact,finished)";
@@ -32,6 +33,8 @@ export async function morningPing(today = todayIst()): Promise<{ text: string; w
     `Waiting on you: ${waiting.length ? waiting.map((r) => `${r.founders.first_name} (${r.founders.company}, ${r.channel})`).join(", ") : "nothing"}`,
   ];
   if (rechecks.length) lines.push(`Recheck today: ${rechecks.map((c) => `${c.first_name} (${c.company})`).join(", ")}`);
+  const warm = await warmupLine(today).catch(() => null);
+  if (warm) lines.push(warm);
   const weekend = [0, 6].includes(new Date(`${today}T00:00:00Z`).getUTCDay());
   return { text: lines.join("\n"), worthSending: !weekend || waiting.length > 0 || calls.length > 0 };
 }
