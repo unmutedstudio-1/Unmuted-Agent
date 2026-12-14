@@ -5,10 +5,11 @@ import { db } from "@/lib/supabase";
 import { Nav, Chevron, em } from "@/components/ui";
 import Switch from "./Switch";
 import { saveForm } from "./actions";
+import Mailboxes from "./Mailboxes";
 
 
 const KEYS = ["email_paused", "email1_opener", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything",
-  "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link"];
+  "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link", "mailbox_warmup_ramp"];
 
 function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
   return (
@@ -62,8 +63,14 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
           </div>
         </section>
 
+        <section className="mt-16">
+          <Eyebrow n="02">Sending mailboxes</Eyebrow>
+          <p className="up-mute mt-3 text-[0.92rem]">Plain text only, no tracking. Each email goes 7 to 9 AM in the founder's time zone, 2 to 6 minutes apart. A mailbox pauses itself on too many bounces, a spam rate of 0.1% or a seed email in spam, and tells you on Telegram.</p>
+          <Mailboxes ramp={(s.mailbox_warmup_ramp as number[] | undefined) ?? [5, 8, 12, 15]} />
+        </section>
+
         <form action={saveForm} className="mt-16">
-          <Eyebrow n="02">Daily caps, price and links</Eyebrow>
+          <Eyebrow n="03">Daily caps, price and links</Eyebrow>
           <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {field("cap_linkedin_requests", "LinkedIn requests", 20)}
             {field("cap_x_follows", "X follows", 20)}
@@ -96,7 +103,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
         </form>
 
         <section className="mt-16">
-          <Eyebrow n="03">Recent changes</Eyebrow>
+          <Eyebrow n="04">Recent changes</Eyebrow>
           {(log ?? []).length === 0 ? (
             <p className="up-mute mt-4 text-[0.92rem]">No changes yet.</p>
           ) : (

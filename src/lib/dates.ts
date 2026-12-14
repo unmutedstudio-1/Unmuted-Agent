@@ -8,8 +8,8 @@ export const addDays = (d: Ymd, n: number): Ymd => { const x = toDate(d); x.setU
 export const weekday = (d: Ymd) => toDate(d).getUTCDay(); // 0 Sun .. 6 Sat
 const isWorking = (d: Ymd) => ![0, 6].includes(weekday(d));
 
-export function todayIst(): Ymd {
-  return fmt(new Date(Date.now() + 5.5 * 3600 * 1000));
+export function todayIst(at: Date = new Date()): Ymd {
+  return fmt(new Date(at.getTime() + 5.5 * 3600 * 1000));
 }
 
 /** Day n of a sequence (day 1 = start), counting Monday to Friday only. */

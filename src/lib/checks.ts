@@ -25,7 +25,8 @@ export async function skipReason(s: SkipInput): Promise<{ reason: string; status
   const em = normEmail(s.email);
   if (em) ors.push(`email.eq.${encodeURIComponent(em)}`, ...(emailDomain(em) ? [`domain.eq.${encodeURIComponent(emailDomain(em)!)}`] : []));
   if (ors.length) {
-    const hits = await selectRows("do_not_contact", `select=reason&or=(${ors.join(",")})&limit=1`);
+    // Rows with scope "email" (a bounced address) block email only, not the founder (Abhinav, Dec 14).
+    const hits = await selectRows("do_not_contact", `select=reason&scope=eq.all&or=(${ors.join(",")})&limit=1`);
     if (hits.length) return { reason: `on do_not_contact (${hits[0].reason})`, status: "do_not_contact" };
   }
 
@@ -41,6 +42,20 @@ export async function skipReason(s: SkipInput): Promise<{ reason: string; status
   if (!s.linkedinUrl && !s.xUrl && s.bio.trim().length < 40) return { reason: "skip: no public footprint", status: "held" };
   return null;
 }
+
+/** Email-only check before any email: the address itself (any scope), or its domain (whole-founder rows). */
+export async function emailBlocked(email: string | null): Promise<string | null> {
+  const em = normEmail(email);
+  if (!em) return "no email";
+  const dom = emailDomain(em);
+  const ors = [`email.eq.${encodeURIComponent(em)}`, ...(dom ? [`and(scope.eq.all,domain.eq.${encodeURIComponent(dom)})`] : [])];
+  const hits = await selectRows("do_not_contact", `select=reason,scope&or=(${ors.join(",")})&limit=1`);
+  return hits.length ? `on do_not_contact (${hits[0].reason}${hits[0].scope === "email" ? ", email only" : ""})` : null;
+}
+
+/** treg's verdict decides (Abhinav, Dec 14): valid -> email; catch-all and risky -> skip;
+ *  no verdict -> "unverified", emailed, and the bounce auto-pause guards it. */
+export const EMAIL_SENDABLE = ["valid", "unverified"];
 
 // ---------- self-check, code half (spec 6.1) ----------
 

@@ -182,7 +182,7 @@ export async function ycCompany(slug: string): Promise<YcCompany> {
 
 // ---------- treg: email find + verify ----------
 
-export type EmailResult = { email: string | null; status: "valid" | "risky" | "invalid" | "none"; source: string };
+export type EmailResult = { email: string | null; status: "valid" | "unverified" | "catch_all" | "risky" | "invalid" | "none"; source: string };
 
 export async function findEmail(
   spend: Spend, q: { fullName: string; domain: string | null; linkedinUrl: string | null },
@@ -223,9 +223,12 @@ async function findEmailUncached(
   if (q.domain && meta.domain_match === false) return { email: null, status: "none", source: `only an address at another company` };
   const v = meta.verification?.output ?? meta.verification ?? {};
   const s = String(v.verdict ?? v.status ?? v.result ?? "").toLowerCase();
-  let status: EmailResult["status"] = "risky";
+  // treg's verdict decides (Abhinav, Dec 14). No verdict at all = "unverified": still emailed, guarded by the bounce auto-pause.
+  let status: EmailResult["status"] = "unverified";
   if (v.valid === true || ["valid", "deliverable", "ok"].includes(s) || (!s && out.verified === true)) status = "valid";
-  else if (["invalid", "undeliverable", "bounce"].includes(s)) status = "invalid";
+  else if (["invalid", "undeliverable", "bounce", "bounced"].includes(s)) status = "invalid";
+  else if (["catch_all", "catch-all", "catchall", "accept_all", "accept-all", "acceptall"].includes(s) || v.catch_all === true || v.accept_all === true) status = "catch_all";
+  else if (s === "risky") status = "risky";
   return { email, status, source: `treg (${served})` };
 }
 

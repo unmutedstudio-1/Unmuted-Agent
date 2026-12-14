@@ -223,6 +223,12 @@ export async function processReply(i: ReplyInput): Promise<ReplyResult> {
   // Bounce: email can't reach them. Stop the remaining emails and flag it once.
   if (kind === "bounce") {
     await updateRows("founders", `id=eq.${f.id}`, { email_status: "invalid" });
+    // That address goes on do_not_contact for email only; LinkedIn and X carry on (Abhinav, Dec 14).
+    if (f.email) await insertRows("do_not_contact", {
+      email: normEmail(f.email), scope: "email", reason: "bounced",
+      person_name: [f.first_name, f.last_name].filter(Boolean).join(" ") || null,
+      note: i.isTest ? "TEST bounce: remove after the test" : `bounced ${todayIst()}${i.mailbox ? ` from ${i.mailbox}` : ""}`,
+    });
     const n = (await updateRows("touches", `founder_id=eq.${f.id}&channel=eq.email&${OPEN_TOUCH}`, { status: "cancelled", skip_reason: "email bounced" })).length;
     await done({ classification: "bounce" });
     const a = await alert({ kind: "problem", isTest: i.isTest, founderId: f.id, replyId, now, dedupeKey: `bounce:${f.id}`,
@@ -234,8 +240,11 @@ export async function processReply(i: ReplyInput): Promise<ReplyResult> {
   const cancelled = await stopAllTouches(f.id, `replied on ${i.channel}`);
   if (!AHEAD.includes(f.status)) await updateRows("founders", `id=eq.${f.id}`, { status: "replied", status_reason: `replied on ${i.channel}` });
 
+  // The List-Unsubscribe mailto sends an email whose subject is "unsubscribe" and body may be empty.
+  const unsubscribeMail = i.channel === "email" && /^\s*(re:\s*)?unsubscribe\b/i.test(i.subject ?? "");
+
   // R pressed on the Send Desk with nothing pasted: Abhinav already knows. No phone alert.
-  if (!words) {
+  if (!words && !unsubscribeMail) {
     await done({ classification: "other", suggested_answer: null, status_set: "replied" });
     return { replyId, kind, cls: "other", status: AHEAD.includes(f.status) ? f.status : "replied", touchesCancelled: cancelled, alert: "none (marked on the desk)" };
   }
@@ -245,7 +254,7 @@ export async function processReply(i: ReplyInput): Promise<ReplyResult> {
   let cls: ReplyClass;
   let other: string | null = null;
   let outOfOffice = false;
-  if (saysStop(words)) cls = "stop";
+  if (unsubscribeMail || saysStop(words)) cls = "stop";
   else {
     const spend = new Spend(`reply-${replyId}`, f.id, Number(settings.spend_cap_per_founder_usd ?? 0.6));
     try {

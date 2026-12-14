@@ -4,7 +4,7 @@
 // search filtered to results actually about them, every fact kept only if its source was read).
 
 import { chatJson } from "../lib/llm";
-import { codeChecks, skipReason, type CheckResult, type Written } from "../lib/checks";
+import { codeChecks, skipReason, emailBlocked, EMAIL_SENDABLE, type CheckResult, type Written } from "../lib/checks";
 import { emailDates, nextBatchStart, pilotMonday, pilotTimeline, todayIst, workingDay } from "../lib/dates";
 import { buildMessages, type Group } from "../lib/messages";
 import { normLinkedin, normXHandle } from "../lib/normalize";
@@ -221,12 +221,15 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
       .filter((r) => { const p = linkedinPoster(r.url)!; return p === liHandle || p === nameSlug || p.startsWith(`${nameSlug}-`); })
       .sort((a, b) => (b.published ?? "").localeCompare(a.published ?? ""));
 
-    // Email: find and verify (only "valid" ever gets email).
+    // Email: find and verify. treg's verdict decides: valid or no verdict -> email; catch-all and risky -> skip.
     try { email = await findEmail(spend, { fullName: name, domain, linkedinUrl: lead.linkedin_url }); }
     catch (e) { notes.push(`Email lookup failed: ${(e as Error).message}`); }
     if (email.email) {
       const again = await skipReason({ founderId, company: yc.name, domain, linkedinUrl: null, xUrl: null, email: email.email, industry: null, bio: "x".repeat(50) });
       if (again?.status === "do_not_contact") return finish("do_not_contact", `${again.reason} (matched on email)`);
+      // A bounced address blocks email only: the founder carries on with LinkedIn and X.
+      const blocked = await emailBlocked(email.email);
+      if (blocked) { notes.push(`Email not used: ${blocked}`); email = { ...email, status: "invalid" }; }
     }
 
     // ---------- 3. Research model (cheap): facts with sources ----------
@@ -340,7 +343,7 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
     const messagesOf = (w: Written) => buildMessages({
       group, firstName, company: yc.name, slug: row.slug, emailLine: w.email_line, where: w.where, emailQuote: quoteOk(w),
       xDmTopic: xTopic?.topic ?? null, pilotPriceUsd: Number(settings.pilot_price_usd ?? 1000), pilotMonday: monday, dates,
-      hasX, emailValid: email.status === "valid",
+      hasX, emailValid: EMAIL_SENDABLE.includes(email.status),
     });
     const codeOf = (w: Written, messages: ReturnType<typeof messagesOf>) => codeChecks({
       w, ids, group, messages, emailStatus: email.status, postRule: POST_RULES[mode], companyFactIds, theirIds,

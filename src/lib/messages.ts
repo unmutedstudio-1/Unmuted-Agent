@@ -29,7 +29,7 @@ export const planUrl = (slug: string) => `https://unmutedstudio.com/plan/${slug}
 export function buildMessages(m: MessageInput) {
   const w27 = m.group === "w27";
   const plan = planUrl(m.slug);
-  const emailSkip = m.emailValid ? null : "no verified email";
+  const emailSkip = m.emailValid ? null : "no usable email (treg said catch-all, risky or invalid, or none found)";
 
   const email1Body = m.emailLine && m.where
     ? [

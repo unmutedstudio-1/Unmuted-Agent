@@ -1,46 +1,44 @@
 // Reply watching through the Gmail API (spec 9.1), read-only. Polled once an hour.
 //
-// Mailboxes come from the environment, never the database or code:
-//   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   the OAuth client
-//   GMAIL_MAILBOXES  JSON list: [{"address": "...", "role": "sending" | "agent", "refresh_token": "..."}]
-// "sending" = a mailbox the agent sends from: founder replies, bounces, out-of-office.
-// "agent"   = the inbox Abhinav's Gmail filter forwards LinkedIn and X notifications to.
-// The scope asked for is gmail.readonly: the agent can read, never send, delete or change mail.
+// Two sources (Abhinav, Dec 14: no agent inbox):
+// - Sending mailboxes: the ones added in Settings (mailboxes table), read through the Workspace service
+//   account. Founder replies, bounces and out-of-office land here.
+// - Abhinav's own Gmail: LinkedIn and X notification emails, which his Gmail filters label
+//   "Unmuted/Notifications". The agent signs in read-only and only ever searches that label.
+//   It never reads, changes or deletes anything else.
 
 import { parseNotice, matchFounder } from "./notifications";
 import { normEmail } from "./normalize";
 import { processReply } from "./replies";
-import { env, insertIgnore, insertRows, selectRows } from "./supabase";
+import { insertIgnore, insertRows, selectRows, updateRows } from "./supabase";
 import { alert } from "./telegram";
 import { todayIst } from "./dates";
+import { gmailApi, hasServiceAccount, refreshedToken, workspaceToken } from "./google";
 
-export type Mailbox = { address: string; role: "sending" | "agent"; refresh_token: string };
+/** The only Gmail search ever run on Abhinav's own mailbox. */
+export const NOTIFY_LABEL = "Unmuted/Notifications";
+export const NOTIFY_QUERY = "label:unmuted-notifications newer_than:2d";
+/** What a sending mailbox is searched for: anything new that isn't ours, inbox or spam. */
+const SENDING_QUERY = "{in:inbox in:spam} -from:me newer_than:2d";
 
-export function mailboxes(): Mailbox[] {
-  const raw = process.env.GMAIL_MAILBOXES;
-  if (!raw) return [];
-  const list = JSON.parse(raw) as Mailbox[];
-  return list.filter((m) => m.address && m.refresh_token && (m.role === "sending" || m.role === "agent"));
+export type Source = { address: string; role: "sending" | "notifications" };
+
+/** Every source that is connected. Sending mailboxes are read even while paused: a reply always counts. */
+export async function sources(): Promise<Source[]> {
+  const out: Source[] = [];
+  if (hasServiceAccount()) {
+    for (const m of await selectRows("mailboxes", "select=address&order=address")) out.push({ address: String(m.address), role: "sending" });
+  }
+  if (process.env.GMAIL_NOTIFY_ADDRESS && process.env.GMAIL_NOTIFY_REFRESH_TOKEN) {
+    out.push({ address: process.env.GMAIL_NOTIFY_ADDRESS, role: "notifications" });
+  }
+  return out;
 }
 
-async function accessToken(m: Mailbox): Promise<string> {
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: env("GOOGLE_CLIENT_ID"), client_secret: env("GOOGLE_CLIENT_SECRET"),
-      refresh_token: m.refresh_token, grant_type: "refresh_token",
-    }),
-  });
-  const j = (await res.json()) as any;
-  if (!res.ok || !j.access_token) throw new Error(`Gmail sign-in for ${m.address} failed: ${j.error_description ?? j.error ?? res.status}`);
-  return j.access_token;
-}
-
-async function gget(token: string, path: string): Promise<any> {
-  const res = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) throw new Error(`Gmail ${path.split("?")[0]} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
-  return res.json();
+async function tokenFor(src: Source): Promise<string> {
+  return src.role === "sending"
+    ? workspaceToken(src.address)
+    : refreshedToken(process.env.GMAIL_NOTIFY_REFRESH_TOKEN ?? "", src.address);
 }
 
 export type Mail = {
@@ -104,11 +102,11 @@ async function markSeen(mailbox: string, id: string, outcome: string) {
   await insertIgnore("inbox_seen", [{ mailbox, message_id: id, outcome }], "mailbox,message_id");
 }
 
-/** One poll of one mailbox. Returns what happened to each new message. */
-export async function pollMailbox(m: Mailbox): Promise<{ checked: number; handled: string[] }> {
-  const token = await accessToken(m);
-  const q = m.role === "sending" ? "in:inbox -from:me newer_than:2d" : "newer_than:2d";
-  const list = await gget(token, `messages?maxResults=50&q=${encodeURIComponent(q)}`);
+/** One poll of one source. Returns what happened to each new message. */
+export async function pollSource(m: Source): Promise<{ checked: number; handled: string[] }> {
+  const token = await tokenFor(m);
+  const q = m.role === "sending" ? SENDING_QUERY : NOTIFY_QUERY;
+  const list = await gmailApi(token, `messages?maxResults=50&q=${encodeURIComponent(q)}`);
   const ids: string[] = (list.messages ?? []).map((x: any) => x.id);
   if (!ids.length) return { checked: 0, handled: [] };
   const seen = new Set((await selectRows("inbox_seen",
@@ -116,7 +114,7 @@ export async function pollMailbox(m: Mailbox): Promise<{ checked: number; handle
   const handled: string[] = [];
 
   for (const id of ids.filter((x) => !seen.has(x))) {
-    const mail = toMail(await gget(token, `messages/${id}?format=full`));
+    const mail = toMail(await gmailApi(token, `messages/${id}?format=full`));
     if (m.role === "sending") {
       const founderId = await founderForMail(mail);
       if (!founderId) { await markSeen(m.address, id, "not a founder"); continue; }
@@ -129,7 +127,7 @@ export async function pollMailbox(m: Mailbox): Promise<{ checked: number; handle
       continue;
     }
 
-    // Agent inbox: LinkedIn and X notifications.
+    // Abhinav's Gmail, "Unmuted/Notifications" label only: LinkedIn and X notifications.
     const n = parseNotice(mail.from, mail.subject, mail.text);
     if (!n) { await markSeen(m.address, id, "not a notice"); continue; }
     const founderId = await matchFounder(n);
@@ -153,14 +151,16 @@ export async function pollMailbox(m: Mailbox): Promise<{ checked: number; handle
   return { checked: ids.length, handled };
 }
 
-/** Poll every configured mailbox. A mailbox that fails raises one quiet problem alert a day. */
+/** Poll every connected source. A source that fails raises one quiet problem alert a day. */
 export async function pollAll() {
   const out: Record<string, unknown> = {};
-  for (const m of mailboxes()) {
+  for (const m of await sources()) {
     try {
-      out[m.address] = await pollMailbox(m);
+      out[m.address] = await pollSource(m);
+      if (m.role === "sending") await updateRows("mailboxes", `address=eq.${encodeURIComponent(m.address)}`, { last_check_at: new Date().toISOString(), last_check_error: null });
     } catch (e) {
       out[m.address] = { error: (e as Error).message };
+      if (m.role === "sending") await updateRows("mailboxes", `address=eq.${encodeURIComponent(m.address)}`, { last_check_at: new Date().toISOString(), last_check_error: (e as Error).message.slice(0, 300) });
       await alert({ kind: "problem", dedupeKey: `gmail:${m.address}:${todayIst()}`,
         text: `⚠️ Problem: couldn't read ${m.address} for replies\n${(e as Error).message.slice(0, 300)}` });
     }

@@ -6,7 +6,8 @@
 // on the smallest machine: about 720 runs a month. Emails to one founder are days apart, so an hour is
 // still well before the next touch.
 import { schedules } from "@trigger.dev/sdk";
-import { mailboxes, pollAll } from "../lib/gmail";
+import { bounceCheck } from "../lib/email-sender";
+import { pollAll, sources } from "../lib/gmail";
 import { processDeskReplies } from "../lib/replies";
 import { flushHeld } from "../lib/telegram";
 
@@ -16,9 +17,11 @@ export const replyWatcher = schedules.task({
   machine: "micro",
   maxDuration: 240,
   run: async () => {
-    const gmail = mailboxes().length ? await pollAll() : "no mailbox connected yet";
+    const gmail = (await sources()).length ? await pollAll() : "no mailbox connected yet";
+    // A bounce found just now can pause its mailbox before the next send (10.5).
+    const paused = (await sources()).some((x) => x.role === "sending") ? await bounceCheck() : [];
     const desk = await processDeskReplies();
     const flushed = await flushHeld();
-    return { gmail, deskReplies: desk, alertsFlushed: flushed };
+    return { gmail, autoPaused: paused, deskReplies: desk, alertsFlushed: flushed };
   },
 });
