@@ -11,11 +11,12 @@
     "report": "node --env-file=.env --import tsx scripts/report-founders.mts"
   },
   "dependencies": {
-    "@trigger.dev/sdk": "^4.9.7"
+    "@trigger.dev/sdk": "4.9.7"
   },
   "devDependencies": {
-    "@trigger.dev/build": "^4.9.7",
+    "@trigger.dev/build": "4.9.7",
     "@types/node": "^26.6.12",
+    "trigger.dev": "4.9.7",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }

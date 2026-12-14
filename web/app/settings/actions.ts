@@ -24,6 +24,7 @@ async function setSwitchImpl(key: string, on: boolean) {
   }
   await put(key, on, by);
   revalidatePath("/settings");
+  revalidatePath("/desk");
   return {};
 }
 
@@ -56,6 +57,7 @@ async function saveFormImpl(form: FormData) {
     if (!opener && now.email_paused === false) await put("email_paused", true, by);   // no opener, no email
   }
   revalidatePath("/settings");
+  revalidatePath("/desk");
 }
 
 /** The form posts here; the result comes back in the URL so it shows in production too. */
