@@ -1,0 +1,19 @@
+{
+  "name": "unmuted-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:trigger": "trigger dev",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@trigger.dev/sdk": "^4.9.7"
+  },
+  "devDependencies": {
+    "@trigger.dev/build": "^4.9.7",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
