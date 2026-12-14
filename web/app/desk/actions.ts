@@ -119,7 +119,7 @@ async function repliedImpl(touchId: string, channel: "linkedin" | "x") {
   const snap: Snapshot = { touches: await snapshotTouches(ids), founder: f as any };
   if (ids.length) await sb.from("touches").update({ status: "cancelled", skip_reason: `replied on ${channel}` }).in("id", ids);
   await sb.from("founders").update({ status: "replied", status_reason: `replied on ${channel} (Send Desk)` }).eq("id", t.founder_id);
-  // The reply watcher picks this up within 2 minutes: classifies what Abhinav pastes and writes the answer.
+  // The reply watcher picks this up within the hour: classifies what Abhinav pastes and writes the answer.
   const { data: r } = await sb.from("replies")
     .insert({ founder_id: t.founder_id, channel, text: null, source: "desk", is_test: !!t.is_test, handled_by_abhinav: false })
     .select("id").single();

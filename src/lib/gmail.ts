@@ -1,4 +1,4 @@
-// Reply watching through the Gmail API (spec 9.1), read-only. Polled every 2 minutes.
+// Reply watching through the Gmail API (spec 9.1), read-only. Polled once an hour.
 //
 // Mailboxes come from the environment, never the database or code:
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   the OAuth client

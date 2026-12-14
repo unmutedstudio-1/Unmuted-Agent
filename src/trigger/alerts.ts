@@ -6,6 +6,7 @@ import { alert } from "../lib/telegram";
 
 export const morningPingTask = schedules.task({
   id: "morning-ping",
+  machine: "micro",
   cron: { pattern: "30 9 * * *", timezone: "Asia/Kolkata" },
   run: async () => {
     const today = todayIst();
@@ -17,6 +18,7 @@ export const morningPingTask = schedules.task({
 
 export const fridayReportTask = schedules.task({
   id: "friday-report",
+  machine: "micro",
   cron: { pattern: "0 18 * * 5", timezone: "Asia/Kolkata" },
   run: async () => {
     const today = todayIst();

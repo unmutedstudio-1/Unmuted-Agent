@@ -28,7 +28,7 @@ export function PasteReply({ replyId, firstName, onSaved, autoFocus }: { replyId
   return (
     <div className="mt-4">
       <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus={autoFocus} rows={4}
-        placeholder={`Paste what ${firstName} said, and the agent writes a suggested answer (within 2 minutes).`}
+        placeholder={`Paste what ${firstName} said, and the agent writes a suggested answer (within the hour).`}
         className="w-full rounded-[16px] px-4 py-3 text-[0.95rem] outline-none"
         style={{ background: "var(--ghost)", boxShadow: "inset 0 0 0 1px var(--ghost-line)", color: "var(--fg)" }} />
       <div className="mt-2 flex items-center gap-3">
@@ -88,7 +88,7 @@ function TakeoverCard({ r, onChange }: { r: ReplyCard; onChange: () => void }) {
       ) : null}
 
       {r.text && (r.pending ? (
-        <p className="up-mute mt-5 text-[0.92rem]">Writing a suggested answer. It shows here within 2 minutes.</p>
+        <p className="up-mute mt-5 text-[0.92rem]">Writing a suggested answer. It shows here within the hour.</p>
       ) : r.answer ? (
         <div className="mt-5">
           <p className="up-mute text-[0.85rem]">Looks like: {r.label ?? "something else"} · suggested answer</p>

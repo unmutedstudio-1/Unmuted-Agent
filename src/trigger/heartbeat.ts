@@ -6,6 +6,7 @@ import { insertRows } from "../lib/supabase";
 // to the heartbeats table. It sends nothing to anyone.
 export const heartbeat = schedules.task({
   id: "heartbeat",
+  machine: "micro",
   cron: { pattern: "30 23 * * *", timezone: "Asia/Kolkata" },
   maxDuration: 60,
   run: async (payload, { ctx }) => {

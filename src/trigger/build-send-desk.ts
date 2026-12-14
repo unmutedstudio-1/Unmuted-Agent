@@ -5,6 +5,7 @@ import { buildDeskQueue } from "../lib/desk-queue";
 // Writes touch rows only. Nothing is sent: Abhinav presses every button himself.
 export const buildSendDesk = schedules.task({
   id: "build-send-desk",
+  machine: "micro",
   cron: { pattern: "30 15 * * *", timezone: "Asia/Kolkata" },
   maxDuration: 120,
   run: async () => {
