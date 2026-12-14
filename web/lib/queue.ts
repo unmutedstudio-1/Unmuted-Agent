@@ -1,0 +1,116 @@
+import { io } from "next/cache";
+import { db } from "./supabase";
+import "server-only";
+
+import type { Kind, Card, Desk } from "./types";
+export type { Kind, Card, Desk } from "./types";
+
+const ORDER: Kind[] = ["li_request", "li_message", "x_follow", "x_dm"];
+const STOPPED = ["held", "replied", "interested", "call", "pilot_paid", "client", "not_now", "lost", "do_not_contact", "finished"];
+
+export function todayIst(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+}
+
+function istDayStartUtc(day: string): string {
+  return new Date(`${day}T00:00:00+05:30`).toISOString();
+}
+
+export async function settingsMap(keys: string[]): Promise<Record<string, any>> {
+  const { data } = await db().from("settings").select("key,value").in("key", keys);
+  return Object.fromEntries((data ?? []).map((r) => [r.key, r.value]));
+}
+
+function card(t: any, f: any, notesOn: boolean, warm: boolean): Card | null {
+  const first = f.first_name;
+  const handle = f.x_handle?.replace(/^@/, "");
+  const li = f.linkedin_url;
+  const base = {
+    touchId: t.id, founderId: f.id, kind: t.kind as Kind, channel: t.channel, day: t.day, warm, test: t.is_test,
+    firstName: first, name: [f.first_name, f.last_name].filter(Boolean).join(" "), role: f.role, company: f.company,
+    batch: f.yc_batch, headline: f.headline ?? f.company_one_liner, photo: f.photo_url,
+  };
+  switch (t.kind as Kind) {
+    case "li_request": {
+      if (!li) return null;
+      const note = notesOn ? (t.text ?? f.messages?.li_request?.note ?? null) : null;
+      return { ...base, big: `Send LinkedIn request to ${first}`,
+        small: note ? "Click Connect, Add a note, paste, Send." : "Click Connect, then Send without a note.",
+        button: note ? `Copy note, open ${first}'s profile` : `Open ${first}'s profile`, text: note, url: li, fallbackUrl: null };
+    }
+    case "li_message": {
+      if (!li) return null;
+      return { ...base, big: `Message ${first} on LinkedIn`, small: "Click Message, paste, Send. No Message button? Press N.",
+        button: `Copy message, open ${first}'s profile`, text: t.text ?? f.messages?.li_message?.text ?? null, url: li, fallbackUrl: null };
+    }
+    case "x_follow": {
+      if (!handle) return null;
+      return { ...base, big: `Follow ${first} on X`, small: "Click Follow.", button: `Open ${first} on X`, text: null,
+        url: `https://x.com/intent/follow?screen_name=${encodeURIComponent(handle)}`, fallbackUrl: `https://x.com/${handle}` };
+    }
+    case "x_dm": {
+      const text = t.text ?? f.messages?.x_dm?.text ?? null;
+      if (!handle || !text) return null;
+      const url = f.x_user_id
+        ? `https://x.com/messages/compose?recipient_id=${f.x_user_id}&text=${encodeURIComponent(text)}`
+        : `https://x.com/${handle}`;
+      return { ...base, big: `DM ${first} on X`, small: f.x_user_id ? "Check the message, click Send." : "Click Message, paste, Send.",
+        button: `Copy DM, open ${first}'s DMs`, text, url, fallbackUrl: `https://x.com/${handle}` };
+    }
+  }
+}
+
+/** Today's queue, in 7.5 order, cut to the 7.6 daily caps. */
+export async function loadDesk(): Promise<Desk> {
+  await io();   // today and "last 24 hours" are read fresh on every request
+  const today = todayIst();
+  const s = await settingsMap(["pause_everything", "send_desk_paused", "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "linkedin_notes_enabled"]);
+  const sb = db();
+
+  const { data: rows } = await sb.from("touches")
+    .select("id,founder_id,day,channel,kind,due_date,text,status,is_test, founders!inner(id,first_name,last_name,role,company,company_one_liner,yc_batch,headline,photo_url,linkedin_url,x_handle,x_user_id,signal_score,status,messages)")
+    .in("channel", ["linkedin", "x"]).in("status", ["scheduled", "ready"]).lte("due_date", today)
+    .not("founders.status", "in", `(${STOPPED.join(",")})`);
+
+  // Real (non-test) actions already done today count against the caps.
+  const { data: doneToday } = await sb.from("touches").select("kind").eq("sent_by", "abhinav").eq("is_test", false)
+    .gte("sent_at", istDayStartUtc(today));
+  const used = (k: string) => (doneToday ?? []).filter((r) => r.kind === k).length;
+  const caps = {
+    li_request: { cap: Number(s.cap_linkedin_requests ?? 20), used: used("li_request") },
+    x_follow: { cap: Number(s.cap_x_follows ?? 20), used: used("x_follow") },
+    x_dm: { cap: Number(s.cap_x_dms ?? 10), used: used("x_dm") },
+  };
+
+  // Warm: a signal in the last 24 hours (section 10). X DMs need a follow-back or engagement.
+  const ids = [...new Set((rows ?? []).map((r: any) => r.founder_id))];
+  const { data: sig } = ids.length
+    ? await sb.from("signals").select("founder_id,seen_at").in("founder_id", ids)
+    : { data: [] as any[] };
+  const since = Date.now() - 86400000;
+  const warm = new Set((sig ?? []).filter((x: any) => new Date(x.seen_at).getTime() >= since).map((x: any) => x.founder_id));
+  const engaged = new Set((sig ?? []).map((x: any) => x.founder_id));
+
+  const all = (rows ?? [])
+    .filter((t: any) => t.kind !== "x_dm" || t.is_test || engaged.has(t.founder_id))
+    .map((t: any) => card(t, t.founders, s.linkedin_notes_enabled === true, warm.has(t.founder_id)))
+    .filter((c): c is Card => !!c);
+
+  const score = new Map((rows ?? []).map((t: any) => [t.founder_id, Number(t.founders.signal_score ?? 0)]));
+  all.sort((a, b) =>
+    Number(b.warm) - Number(a.warm) ||
+    ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) ||
+    (score.get(b.founderId) ?? 0) - (score.get(a.founderId) ?? 0) ||
+    a.name.localeCompare(b.name));
+
+  // Caps: test rows don't count and aren't cut; real rows stop at the cap.
+  const left: Record<string, number> = Object.fromEntries(Object.entries(caps).map(([k, v]) => [k, Math.max(0, v.cap - v.used)]));
+  const cards = all.filter((c) => {
+    if (c.test || !(c.kind in left)) return true;
+    if (left[c.kind] <= 0) return false;
+    left[c.kind] -= 1;
+    return true;
+  });
+
+  return { cards, paused: { everything: s.pause_everything === true, desk: s.send_desk_paused !== false }, caps, today };
+}

@@ -1,0 +1,127 @@
+import { Suspense } from "react";
+import { requireOwner } from "@/lib/auth";
+import { settingsMap } from "@/lib/queue";
+import { db } from "@/lib/supabase";
+import { Nav, Chevron, em } from "@/components/ui";
+import Switch from "./Switch";
+import { saveForm } from "./actions";
+
+
+const KEYS = ["email_paused", "email1_opener", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything",
+  "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link"];
+
+function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
+  return (
+    <p className="flex items-center gap-3 text-[0.8rem] font-medium up-mute">
+      <span className="up-serif text-[1.05rem] up-accent">{n}</span>
+      <span className="h-px w-8" style={{ background: "var(--line-strong)" }} />{children}
+    </p>
+  );
+}
+
+function fmt(v: unknown) {
+  if (v === true) return "on"; if (v === false) return "off"; if (v === null) return "blank";
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+
+async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  const q = await searchParams;
+  await requireOwner();
+  const s = await settingsMap(KEYS);
+  const { data: log } = await db().from("settings_log").select("key,old_value,new_value,changed_by,changed_at")
+    .neq("changed_by", "system").order("changed_at", { ascending: false }).limit(12);
+
+  const field = (key: string, label: string, max?: number) => (
+    <label className="block">
+      <span className="up-mute text-[0.85rem]">{label}{max ? ` (spec max ${max})` : ""}</span>
+      <input name={key} type="number" min={0} max={max} defaultValue={Number(s[key] ?? 0)} className="up-input mt-1.5" />
+    </label>
+  );
+
+  return (
+    <>
+      <main className="mx-auto w-full max-w-[760px] px-5 pb-28 pt-10 sm:pt-16">
+        <h1 className="up-display up-rise text-[clamp(2rem,4.6vw,2.8rem)] leading-[1.02]">Settings. {em("Only you change these.")}</h1>
+        <p className="up-mute mt-3">Every change is logged with who made it and when.</p>
+        {q.saved && <p className="up-pill up-pill-accent mt-4">✓ Saved</p>}
+        {q.error && <p className="mt-4" style={{ color: "var(--you-fg)" }}>{q.error}</p>}
+
+        <section className="mt-12">
+          <Eyebrow n="01">Kill switches</Eyebrow>
+          <div className="mt-4">
+            <Switch k="pause_everything" value={s.pause_everything === true} danger title="Pause everything"
+              help="Stops all email, posting and the Send Desk at once. Replies are still watched and alerted." />
+            <Switch k="email_paused" value={s.email_paused !== false} invert title="Email sending"
+              help='Off until you turn it on. Needs the email 1 opener set to "media_team" below.' />
+            <Switch k="send_desk_paused" value={s.send_desk_paused !== false} invert title="Send Desk"
+              help="While off, the desk shows the queue as a preview and logs nothing." />
+            <Switch k="content_paused" value={s.content_paused !== false} invert title="Content engine"
+              help="Keep off until auto-posting is turned off in the current app (section 13)." />
+            <Switch k="linkedin_notes_enabled" value={s.linkedin_notes_enabled === true} title="LinkedIn notes"
+              help="Only with LinkedIn Premium. When on, the desk copies a note with each request." />
+          </div>
+        </section>
+
+        <form action={saveForm} className="mt-16">
+          <Eyebrow n="02">Daily caps, price and links</Eyebrow>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {field("cap_linkedin_requests", "LinkedIn requests", 20)}
+            {field("cap_x_follows", "X follows", 20)}
+            {field("cap_x_dms", "X DMs", 10)}
+          </div>
+          <p className="up-mute mt-2 text-[0.85rem]">You can lower caps. Anything above the spec max is saved as the max.</p>
+
+          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="up-mute text-[0.85rem]">Pilot price (USD)</span>
+              <input name="pilot_price_usd" type="number" min={1} defaultValue={Number(s.pilot_price_usd ?? 1000)} className="up-input mt-1.5" />
+            </label>
+            <label className="block">
+              <span className="up-mute text-[0.85rem]">Email 1 opener</span>
+              <select name="email1_opener" defaultValue={s.email1_opener ?? ""} className="up-input mt-1.5">
+                <option value="">Not set (email stays off)</option>
+                <option value="media_team">media_team</option>
+              </select>
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="up-mute text-[0.85rem]">Stripe payment link</span>
+              <input name="stripe_payment_link" type="url" placeholder="https://buy.stripe.com/..." defaultValue={s.stripe_payment_link ?? ""} className="up-input mt-1.5" />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="up-mute text-[0.85rem]">Cal.com booking link</span>
+              <input name="booking_link" type="url" placeholder="https://cal.com/..." defaultValue={s.booking_link ?? ""} className="up-input mt-1.5" />
+            </label>
+          </div>
+          <button className="up-btn up-btn-light mt-8 px-6 py-3.5">Save <Chevron /></button>
+        </form>
+
+        <section className="mt-16">
+          <Eyebrow n="03">Recent changes</Eyebrow>
+          {(log ?? []).length === 0 ? (
+            <p className="up-mute mt-4 text-[0.92rem]">No changes yet.</p>
+          ) : (
+            <ul className="mt-4">
+              {(log ?? []).map((r, k) => (
+                <li key={k} className="up-line flex flex-wrap justify-between gap-2 py-3 text-[0.9rem]">
+                  <span><span className="font-medium">{r.key}</span> <span className="up-mute">{fmt(r.old_value)} → {fmt(r.new_value)}</span></span>
+                  <span className="up-mute">{r.changed_by} · {new Date(r.changed_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </main>
+    </>
+  );
+}
+
+export default function Settings({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
+  return (
+    <>
+      <Nav active="settings" />
+      <Suspense fallback={<p className="up-mute mx-auto max-w-[760px] px-5 pt-16">Loading settings…</p>}>
+        <Body searchParams={searchParams} />
+      </Suspense>
+    </>
+  );
+}
