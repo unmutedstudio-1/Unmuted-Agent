@@ -7,3 +7,5 @@ const r = await fetch(`${url}/auth/v1/admin/generate_link`, {
 const j = await r.json();
 const hash = j.hashed_token ?? j.properties?.hashed_token;
 console.log(hash ? `http://localhost:3000/auth/confirm?type=magiclink&token_hash=${hash}` : `failed ${r.status}`);
+
+export {};

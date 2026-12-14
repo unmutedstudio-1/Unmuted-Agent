@@ -66,3 +66,37 @@ export async function getSettings(): Promise<Record<string, unknown>> {
 export function inList(values: string[]): string {
   return `(${values.map((v) => `"${v.replace(/"/g, '\\"')}"`).join(",")})`;
 }
+
+/**
+ * Copies a founder photo into the public founder-photos bucket and returns its
+ * permanent URL. YC avatar links are signed and expire after an hour. Returns the
+ * stored URL unchanged if it is already ours, and null if the download fails.
+ */
+export async function storePhoto(founderId: string, source: string | null | undefined): Promise<string | null> {
+  if (!source) return null;
+  const base = env("SUPABASE_URL");
+  if (source.startsWith(`${base}/storage/`)) return source;
+  try {
+    const res = await fetch(source, { headers: { "User-Agent": "Mozilla/5.0 (UnmutedAgent)" } });
+    if (!res.ok) return null;
+    const type = (res.headers.get("content-type") ?? "image/jpeg").split(";")[0];
+    if (!/^image\/(jpeg|png|webp)$/.test(type)) return null;
+    const ext = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+    const path = `${founderId}.${ext}`;
+    const up = await fetch(`${base}/storage/v1/object/founder-photos/${path}`, {
+      method: "POST",
+      headers: { apikey: env("SUPABASE_SERVICE_ROLE_KEY"), Authorization: `Bearer ${env("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": type, "x-upsert": "true", "Cache-Control": "max-age=86400" },
+      body: Buffer.from(await res.arrayBuffer()),
+    });
+    if (!up.ok) return null;
+    return `${base}/storage/v1/object/public/founder-photos/${path}?v=${Date.now().toString(36)}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Inserts rows, skipping any that would break the unique key named in onConflict. */
+export async function insertIgnore(table: string, rows: Record<string, unknown>[], onConflict: string): Promise<Record<string, unknown>[]> {
+  if (!rows.length) return [];
+  return (await call("POST", `${table}?on_conflict=${onConflict}`, rows, { Prefer: "resolution=ignore-duplicates,return=representation" })) as Record<string, unknown>[];
+}

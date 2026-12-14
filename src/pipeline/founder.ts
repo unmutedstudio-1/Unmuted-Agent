@@ -9,7 +9,7 @@ import { emailDates, nextBatchStart, pilotMonday, pilotTimeline, todayIst, worki
 import { buildMessages, type Group } from "../lib/messages";
 import { normLinkedin, normXHandle } from "../lib/normalize";
 import { Spend, SpendCapReached } from "../lib/spend";
-import { getSettings, selectRows, updateRows } from "../lib/supabase";
+import { getSettings, selectRows, updateRows, storePhoto } from "../lib/supabase";
 import { exaSearch, findEmail, normUrl, readPages, xProfile, ycCompany, type Page, type XProfile, type YcFounder } from "../lib/tools";
 import { JUDGE_PROMPT } from "../prompts/judge";
 import { RESEARCH_PROMPT } from "../prompts/research";
@@ -155,7 +155,7 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
     first_name: firstName, last_name: rest.join(" ") || null, role: lead.title, company: yc.name,
     company_one_liner: yc.one_liner, yc_batch: SHORT_BATCH[yc.batch] ?? yc.batch, founder_group: groupKey,
     timezone: guessTimezone(yc.location), linkedin_url: lead.linkedin_url, x_handle: xHandleOf(lead.x_url),
-    photo_url: lead.photo, headline: lead.bio ? lead.bio.slice(0, 200) : yc.one_liner,
+    photo_url: (await storePhoto(founderId, lead.photo)) ?? null, headline: lead.bio ? lead.bio.slice(0, 200) : yc.one_liner,
     website: yc.website || row.website, company_domain: domain,
   });
 
@@ -279,7 +279,7 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
       facts: research.facts, research, email: email.email, email_status: email.status, email_source: email.source || null,
       x_user_id: x?.id ?? null, x_last_post_url: x?.posts[0]?.url ?? null, x_last_post_date: x?.last_active ?? (x?.posts[0]?.date || null),
       linkedin_last_post_url: liPosts[0]?.url ?? null, linkedin_last_post_date: liPosts[0]?.published ?? null,
-      photo_url: x?.photo?.replace("_normal", "_400x400") ?? lead.photo,
+      photo_url: (await storePhoto(founderId, x?.photo?.replace("_normal", "_400x400"))) ?? (await storePhoto(founderId, lead.photo)),
     });
    }
     if (opts.researchOnly) {

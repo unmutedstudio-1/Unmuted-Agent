@@ -10,3 +10,5 @@ if (!users.some((u: any) => u.email === email)) {
   const j = await r.json();
   console.log("created:", r.status, j.email ?? j.msg ?? j.error_description);
 }
+
+export {};
