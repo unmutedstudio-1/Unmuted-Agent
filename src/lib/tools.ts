@@ -234,6 +234,7 @@ async function findEmailUncached(
 export type XProfile = {
   id: string; handle: string; name: string; description: string; photo: string | null;
   posts: { url: string; text: string; date: string }[];
+  last_active?: string | null; // any activity, replies included
 };
 
 async function xGet(spend: Spend, path: string): Promise<any> {
@@ -246,7 +247,8 @@ async function xGet(spend: Spend, path: string): Promise<any> {
 }
 
 export async function xProfile(spend: Spend, handle: string): Promise<XProfile | null> {
-  const key = `x:user:${handle.toLowerCase()}`;
+  // v2: their own posts only (no replies or retweets), Dec 14.
+  const key = `x:user:v2:${handle.toLowerCase()}`;
   const hit = await cacheGet<{ profile: XProfile | null }>(key);
   if (hit) { spend.used.cacheHits++; return hit.profile; }
   const profile = await xProfileUncached(spend, handle);
@@ -260,7 +262,7 @@ async function xProfileUncached(spend: Spend, handle: string): Promise<XProfile 
   if (!user) return null;
   let posts: XProfile["posts"] = [];
   if (user.most_recent_tweet_id) {
-    const t = await xGet(spend, `/users/${user.id}/tweets?max_results=10&exclude=retweets&tweet.fields=created_at,note_tweet`);
+    const t = await xGet(spend, `/users/${user.id}/tweets?max_results=10&exclude=retweets,replies&tweet.fields=created_at,note_tweet`);
     posts = (t?.data ?? []).map((p: any) => ({
       url: `https://x.com/${user.username}/status/${p.id}`,
       text: p.note_tweet?.text ?? p.text,
@@ -270,5 +272,9 @@ async function xProfileUncached(spend: Spend, handle: string): Promise<XProfile 
   return {
     id: user.id, handle: user.username, name: user.name, description: user.description ?? "",
     photo: user.profile_image_url ?? null, posts,
+    // Last activity of any kind (replies included), read free from the tweet id's timestamp.
+    last_active: user.most_recent_tweet_id
+      ? new Date(Number((BigInt(user.most_recent_tweet_id) >> 22n) + 1288834974657n)).toISOString().slice(0, 10)
+      : null,
   };
 }

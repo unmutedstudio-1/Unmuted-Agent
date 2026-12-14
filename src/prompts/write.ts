@@ -93,8 +93,11 @@ ${audienceRule}
 - known_for: one line, under 15 words, naming what they'd be known for.
   Specific to them.
 - topics: exactly 3 things they'd be known for, one line each, under 14
-  words. Each comes from a line of theirs: give "from_id" (the q or f id)
-  and "their_line" (that line, copied exactly from the research).
+  words. Each comes from a line of theirs. "from_id": the q id of their
+  own quote (an f id only when no quote fits). "their_line": that quote,
+  copied exactly. Only quotes are shown on the page as their line, each
+  quote once. The 3 topics are 3 different things: never the same quote
+  reworded. With few quotes, base the other topics on facts about them.
 - audiences: 2 or 3 groups they need to reach. "who" (short plain name),
   "needs" (one sentence, under 110 characters, what that group needs to
   see), "where": "linkedin" or "x" (where that group mostly reads).
@@ -109,9 +112,6 @@ ${POSTS_RULE[mode]}
   pricing, integrations or setup steps. Never a post about something they
   already announced (see ALREADY POSTED). Different shapes and different
   endings, and no closing slogan. "ids": every fact and quote it uses.
-- x_dm_topic: the subject of one recent X post of theirs, 2 to 6 words,
-  lowercase, that finishes "liked your post on ___". Copy the post's URL
-  into x_dm_source. Null if they have no X posts in the research.
 
 ## How it reads
 - Short sentences, mostly 5 to 14 words, never over 20.
@@ -149,26 +149,46 @@ Return ONLY this JSON:
   "topics": [{"topic": "", "from_id": "q1", "their_line": ""}],
   "audiences": [{"who": "", "needs": "", "where": "linkedin"}],
   "video_ideas": [{"hook": "", "covers": "", "ids": ["f1"]}],
-  "posts": [{"text": "", "ids": ["f2", "q1"]}],
-  "x_dm_topic": "", "x_dm_source": ""
+  "posts": [{"text": "", "ids": ["f2", "q1"]}]
 }`;
 }
 
-// The targeted repair after claims_supported fails: only the flagged sentences change.
-export const REPAIR_PROMPT = `You fix flagged sentences in material written for a startup founder.
-You get the research, the current material, and a list of claims the
-fact-check found unsupported.
+// One repair round (Abhinav, Dec 14): fix only what failed, keep everything that passed.
+export const REPAIR_PROMPT = `You repair material written for a startup founder. A self-check found
+problems. Fix only those problems. Everything that isn't flagged must stay
+exactly as it is.
 
-For each flagged claim, return one edit:
-- "old": the exact sentence (or exact phrase) as it appears in the material,
-  copied character for character so code can find it.
-- "new": either "" to cut it, or a replacement that only restates a fact or
-  quote from the research (in plain words, no new claim, no belief or
-  feeling the research doesn't show).
-Cut when the piece still reads well without it. Replace when cutting would
-break the piece or make a post too short. Never touch anything that wasn't
-flagged. Follow the same style rules: no em or en dashes, no semicolons,
-no exclamation marks.
+You get the research, the current material (posts and ideas are numbered
+from 1), and the problems.
 
-Return ONLY this JSON:
-{"edits": [{"old": "", "new": ""}]}`;
+Ways to fix, smallest first:
+- "edits": change a flagged sentence or phrase. "old" is copied character
+  for character from the material so code can find it. "new" is "" to cut
+  it, or a replacement that only restates a fact or quote from the
+  research.
+- "posts": rewrite one whole post, only when the problem is about the
+  post as a whole (built on the website, too many product facts, wrong
+  length, opens with their published words, reads generic). Give its
+  "index", the new "text" and its "ids". Keep the length rules you are
+  told. Build it on their own words or story, at most 2 product facts.
+- "video_ideas" / "topics": same, by index, only if flagged.
+- "email_line", "where", "known_for": a new value only if flagged.
+  "drop_email_quote": true if the email quote was flagged.
+  "x_dm_topic": a new 2 to 6 word topic only if the X DM line was flagged,
+  saying only what one of THEIR X POSTS says.
+- Rewrite only the pieces named in the problems. A rewrite of anything else
+  is thrown away.
+
+Never add a new claim. No invented belief, motive, feeling, habit or
+number. No em or en dashes, no semicolons, no exclamation marks, no "not X,
+it's Y" shapes, nothing about what a website page says.
+
+Return ONLY this JSON (leave out what you don't change):
+{"edits": [{"old": "", "new": ""}], "posts": [{"index": 1, "text": "", "ids": []}],
+ "video_ideas": [{"index": 1, "hook": "", "covers": "", "ids": []}],
+ "topics": [{"index": 1, "topic": "", "from_id": "q1", "their_line": ""}],
+ "email_line": null, "where": null, "known_for": null, "drop_email_quote": false, "x_dm_topic": null}`;
+
+export const X_TOPIC_PROMPT = `Say what this X post is about in 2 to 6 plain lowercase words, to finish
+the sentence "liked your post on ...". Use only what the post itself says:
+add nothing it doesn't say. No quotes, no period, no dashes. Only the words.`;

@@ -35,6 +35,11 @@ Score with this rubric:
    fine. List each claim the research doesn't support. Be strictest about
    the founder's own experience. Also list any first-person line that
    gives them a belief, lesson or feeling the research doesn't show.
+   "messages" holds only the per-founder line of each message (the rest
+   is fixed copy and is not yours to check). Check that each line says
+   only what the founder actually said or posted; x_dm_refers_to_post is
+   the post the X DM line describes. "Loved", "liked" and "your line" are
+   the sender (Abhinav) speaking, not a claim about the founder.
    Do NOT list: general facts about the industry or the buyer's world
    that a reasonable person would accept, as long as no number, customer
    or result is invented; claims about Unmuted itself; tone or style.

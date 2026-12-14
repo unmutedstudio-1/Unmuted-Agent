@@ -13,9 +13,10 @@ import { getSettings, selectRows, updateRows } from "../lib/supabase";
 import { exaSearch, findEmail, normUrl, readPages, xProfile, ycCompany, type Page, type XProfile, type YcFounder } from "../lib/tools";
 import { JUDGE_PROMPT } from "../prompts/judge";
 import { RESEARCH_PROMPT } from "../prompts/research";
-import { POST_RULES, REPAIR_PROMPT, writePrompt, type PostMode } from "../prompts/write";
+import { POST_RULES, REPAIR_PROMPT, X_TOPIC_PROMPT, writePrompt, type PostMode } from "../prompts/write";
+import { chat } from "../lib/llm";
 
-type FounderRow = { id: string; slug: string; company: string; yc_company_slug: string; website: string | null; research: any; cost_usd: number | string | null; email: string | null; email_status: string | null; x_user_id: string | null };
+type FounderRow = { x_handle: string | null; id: string; slug: string; company: string; yc_company_slug: string; website: string | null; research: any; cost_usd: number | string | null; email: string | null; email_status: string | null; x_user_id: string | null };
 
 export type FounderResult = { founderId: string; status: string; reason: string | null; costUsd: number; written?: Written; checks?: any };
 
@@ -25,28 +26,68 @@ export type RunOptions = {
   effort?: string;       // reasoning effort for the writing model (default "low")
   noFixes?: boolean;     // one draft and one self-check, no rewrite or repair (comparison runs)
   dryRun?: boolean;      // don't save the writing to the founder (cost is still recorded)
+  researchOnly?: boolean; // stop after research is saved (to check how much of their own words we found)
+  maxRounds?: number;    // repair rounds after the draft (default 3)
 };
 
 const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9$%]+/g, " ").trim();
 
-/** Apply the repair edits to every text field. Only the flagged sentences change. */
-function applyEdits(w: Written, edits: { old: string; new: string }[]): { w: Written; applied: number; missed: string[] } {
+type Repair = {
+  edits?: { old: string; new: string }[];
+  posts?: { index: number; text: string; ids: string[] }[];
+  video_ideas?: { index: number; hook: string; covers: string; ids: string[] }[];
+  topics?: { index: number; topic: string; from_id: string; their_line: string }[];
+  email_line?: string | null; where?: string | null; known_for?: string | null; drop_email_quote?: boolean;
+  x_dm_topic?: string | null;
+};
+
+/** Which pieces the failed checks name. A repair may only replace those; anything else is kept. */
+export function scopeOf(details: string[]): { posts: Set<number>; videos: Set<number>; topics: Set<number>; knownFor: boolean; emailLine: boolean; xDm: boolean; any: boolean } {
+  const posts = new Set<number>(), videos = new Set<number>(), topics = new Set<number>();
+  const grab = (text: string, word: string, into: Set<number>) => {
+    const re = new RegExp(`\\b${word}\\s*(\\[\\d\\]|\\d)((?:\\s*(?:,|and|&)\\s*\\d)*)`, "gi");
+    for (const m of text.matchAll(re)) {
+      const bracket = m[1].startsWith("[");
+      for (const d of (m[1] + m[2]).match(/\d/g) ?? []) into.add(Number(d) + (bracket ? 1 : 0));
+    }
+  };
+  const all = details.join(" \n ");
+  grab(all, "posts?", posts); grab(all, "video[ _]?ideas?", videos); grab(all, "topics?", topics);
+  return {
+    posts, videos, topics,
+    knownFor: /known[ _]for/i.test(all), emailLine: /email[ _]?(line|1)|linkedin[ _]message|email_line/i.test(all), xDm: /x[ _]dm/i.test(all),
+    any: !posts.size && !videos.size && !topics.size && !/known[ _]for|email|linkedin[ _]message|x[ _]dm/i.test(all),
+  };
+}
+
+/** Apply one repair round. Only what the repair names changes; everything else stays as it was. */
+function applyRepair(w: Written, r: Repair, scope: ReturnType<typeof scopeOf>): { w: Written; changed: string[]; missed: string[]; refused: string[] } {
+  const refused: string[] = [];
   const out: Written = JSON.parse(JSON.stringify(w));
-  let applied = 0;
+  const changed: string[] = [];
   const missed: string[] = [];
   const tidy = (t: string) => t.replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n").replace(/\n +/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-  for (const e of edits) {
+  const ok = (set: Set<number>, i: number, what: string) => (scope.any || set.has(i) ? true : (refused.push(`${what} ${i}`), false));
+  for (const p of r.posts ?? []) if (out.posts[p.index - 1] && p.text && ok(scope.posts, p.index, "post")) { out.posts[p.index - 1] = { text: p.text.trim(), ids: p.ids ?? out.posts[p.index - 1].ids }; changed.push(`post ${p.index}`); }
+  for (const v of r.video_ideas ?? []) if (out.video_ideas[v.index - 1] && v.hook && ok(scope.videos, v.index, "video idea")) { out.video_ideas[v.index - 1] = { hook: v.hook, covers: v.covers, ids: v.ids ?? [] }; changed.push(`video idea ${v.index}`); }
+  for (const t of r.topics ?? []) if (out.topics[t.index - 1] && t.topic && ok(scope.topics, t.index, "topic")) { out.topics[t.index - 1] = { topic: t.topic, from_id: t.from_id, their_line: t.their_line }; changed.push(`topic ${t.index}`); }
+  if (r.email_line) { if (scope.any || scope.emailLine) { out.email_line = r.email_line; changed.push("email line"); } else refused.push("email line"); }
+  if (r.where) { out.where = r.where; changed.push("where"); }
+  if (r.known_for) { if (scope.any || scope.knownFor) { out.known_for = r.known_for; changed.push("known for"); } else refused.push("known for"); }
+  if (r.drop_email_quote) { out.email_quote = null; out.email_quote_id = null; changed.push("email quote dropped"); }
+  for (const e of r.edits ?? []) {
     const old = (e.old ?? "").trim();
     if (!old) continue;
     let done = false;
-    const fix = (t: string) => { if (done || !t.includes(old)) return t; done = true; return tidy(t.replace(old, e.new ?? "")); };
+    const fix = (t: string) => { if (done || !t?.includes(old)) return t; done = true; return tidy(t.replace(old, e.new ?? "")); };
     out.posts = out.posts.map((p) => ({ ...p, text: fix(p.text) }));
     out.video_ideas = out.video_ideas.map((v) => ({ ...v, hook: fix(v.hook), covers: fix(v.covers) }));
     out.topics = out.topics.map((t) => ({ ...t, topic: fix(t.topic) }));
     out.known_for = fix(out.known_for);
-    if (done) applied++; else missed.push(old);
+    if (out.email_line) out.email_line = fix(out.email_line);
+    if (done) changed.push(`edit: "${old.slice(0, 60)}"`); else missed.push(old);
   }
-  return { w: out, applied, missed };
+  return { w: out, changed, missed, refused };
 }
 
 const GROUP_BY_BATCH: Record<string, "w27" | "f26" | "news"> = { "Winter 2027": "w27", "Fall 2026": "f26", "Summer 2026": "news", "Spring 2026": "news" };
@@ -135,6 +176,16 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
     research = row.research;
     email = { email: row.email, status: row.email_status ?? "none", source: "" };
     hasX = !!row.x_user_id;
+    // Older saved research may hold only their X replies: fetch their own posts once (cached).
+    const isX = (u: string) => /(^|\/\/)(www\.)?(x|twitter)\.com\//.test(u ?? "");
+    const own = (research.already_posted ?? []).filter((p: any) => isX(p.url) && !/^@/.test(String(p.text ?? "").trim()));
+    if (hasX && row.x_handle && !own.length) {
+      const fresh = await xProfile(spend, row.x_handle).catch(() => null);
+      if (fresh?.posts.length) {
+        research = { ...research, already_posted: [...(research.already_posted ?? []).filter((p: any) => !isX(p.url)), ...fresh.posts.map((p) => ({ url: p.url, date: p.date, text: p.text }))] };
+        await save({ research, x_last_post_url: fresh.posts[0].url, x_last_post_date: fresh.last_active ?? fresh.posts[0].date });
+      }
+    }
    } else {
     // ---------- 2. Paid research (cached, capped) ----------
     const thin = Number(settings.exa_thin_chars ?? 800);
@@ -226,11 +277,15 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
     hasX = !!x;
     await save({
       facts: research.facts, research, email: email.email, email_status: email.status, email_source: email.source || null,
-      x_user_id: x?.id ?? null, x_last_post_url: x?.posts[0]?.url ?? null, x_last_post_date: x?.posts[0]?.date || null,
+      x_user_id: x?.id ?? null, x_last_post_url: x?.posts[0]?.url ?? null, x_last_post_date: x?.last_active ?? (x?.posts[0]?.date || null),
       linkedin_last_post_url: liPosts[0]?.url ?? null, linkedin_last_post_date: liPosts[0]?.published ?? null,
       photo_url: x?.photo?.replace("_normal", "_400x400") ?? lead.photo,
     });
    }
+    if (opts.researchOnly) {
+      await save({ cost_usd: +(prior + spend.total).toFixed(5), researched_at: new Date().toISOString() });
+      return { founderId, status: "research_only", reason: `${research.voice_samples.length} quotes of their own, ${research.facts.length} facts`, costUsd: +spend.total.toFixed(5) };
+    }
     const ids = new Set<string>([...research.facts.map((f: any) => f.id), ...research.voice_samples.map((q: any) => q.id)]);
     const companyFactIds = new Set<string>(research.facts.filter((f: any) => f.about !== "founder").map((f: any) => f.id));
     const theirIds = new Set<string>([...research.voice_samples.map((q: any) => q.id), ...research.facts.filter((f: any) => f.about === "founder").map((f: any) => f.id)]);
@@ -264,8 +319,43 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
       return src && n >= 3 && n <= 12 && norm(src.text).includes(norm(q)) ? q : null;
     };
 
-    const judgeOnce = async (w: Written) => chatJson<any>(spend, judgeModel, JUDGE_PROMPT,
-      `RESEARCH:\n${JSON.stringify({ facts: research.facts, voice_samples: research.voice_samples, opinions: research.opinions, already_posted: research.already_posted })}\n\nWRITTEN:\n${JSON.stringify({ hook: w.hook, email_line: `Loved your line about ${w.email_line} on ${w.where}.`, email_quote: quoteOk(w), known_for: w.known_for, topics: w.topics, video_ideas: w.video_ideas, posts: w.posts })}\n\nReturn only the JSON.`,
+    // X DM topic: the old app's way, a cheap model names the topic of their latest real X post.
+    let xTopic: { topic: string; url: string } | null = null;
+    const xPosts = (research.already_posted ?? []).filter((p: any) => /(^|\/\/)(www\.)?(x|twitter)\.com\//.test(p.url ?? ""));
+    if (hasX) {
+      const latest = (research.already_posted ?? [])
+        .filter((p: any) => /(^|\/\/)(www\.)?(x|twitter)\.com\//.test(p.url ?? "") && !/^(@|rt @)/i.test((p.text ?? "").trim()) && (p.text ?? "").split(/\s+/).length >= 6)
+        .sort((x: any, y: any) => String(y.date ?? "").localeCompare(String(x.date ?? "")))[0];
+      if (latest) {
+        const t = (await chat(spend, String(settings.model_research), X_TOPIC_PROMPT, latest.text.slice(0, 1500), { maxTokens: 400, label: "x topic", effort: "minimal" }))
+          .trim().toLowerCase().replace(/["'.]/g, "").replace(/[–—]/g, " ").split("\n")[0].trim();
+        if (t && t.split(/\s+/).length <= 8) xTopic = { topic: t, url: latest.url };
+      }
+    }
+
+    const messagesOf = (w: Written) => buildMessages({
+      group, firstName, company: yc.name, slug: row.slug, emailLine: w.email_line, where: w.where, emailQuote: quoteOk(w),
+      xDmTopic: xTopic?.topic ?? null, pilotPriceUsd: Number(settings.pilot_price_usd ?? 1000), pilotMonday: monday, dates,
+      hasX, emailValid: email.status === "valid",
+    });
+    const codeOf = (w: Written, messages: ReturnType<typeof messagesOf>) => codeChecks({
+      w, ids, group, messages, emailStatus: email.status, postRule: POST_RULES[mode], companyFactIds, theirIds,
+      alreadyPosted: (research.already_posted ?? []).map((p: any) => String(p.text ?? "")),
+      identity: { name, company: yc.name, batch: yc.batch, ycNames: yc.founders.map((f) => f.name), ycCompany: yc.name, ycBatch: yc.batch },
+    });
+
+    const judgeOnce = async (w: Written, messages: ReturnType<typeof messagesOf>) => chatJson<any>(spend, judgeModel, JUDGE_PROMPT,
+      `RESEARCH:\n${JSON.stringify({ facts: research.facts, voice_samples: research.voice_samples, opinions: research.opinions, already_posted: research.already_posted })}\n\nWRITTEN:\n${JSON.stringify({
+        hook: w.hook, known_for: w.known_for, topics: w.topics, video_ideas: w.video_ideas, posts: w.posts,
+        // Every per-founder line in the messages is checked too, not just email 1.
+        // Only the per-founder line of each message: the rest is fixed spec copy, not checked here.
+        messages: {
+          email_1_line: ((messages.email_1.body ?? "").split("\n\n")[1] ?? "").split(/(?<=\.)\s/)[0] || null,
+          linkedin_message_line: (messages.li_message.text ?? "").split("\n\n")[1]?.split(" is the kind of thing")[0] || null,
+          x_dm_line: xTopic ? `liked your post on ${xTopic.topic}` : null,
+          x_dm_refers_to_post: xTopic ? (research.already_posted ?? []).find((p: any) => p.url === xTopic!.url)?.text ?? null : null,
+        },
+      })}\n\nReturn only the JSON.`,
       { maxTokens: 3000, label: "judge" });
 
     const judgeChecksOf = (judge: any): CheckResult[] => {
@@ -277,59 +367,67 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
         { check: "claims_supported", pass: !(judge.unsupported ?? []).length, detail: (judge.unsupported ?? []).map((u: any) => `${u.where}: "${u.claim}" (${u.problem})`).join("; "), onFail: "rewrite" },
       ];
     };
+    const JUDGE_CHECKS = ["hook_specific", "not_website_or_generic", "would_post_today", "claims_supported"];
+    const blocking = (c: CheckResult) => !c.pass && c.onFail !== "skip_email" && c.onFail !== "none";
 
-    /** Code checks plus the judge. `keep` carries judge results over from the previous pass. */
-    const evaluate = async (w: Written, keep?: { checks: CheckResult[]; only: string[] }) => {
-      const messages = buildMessages({
-        group, firstName, company: yc.name, slug: row.slug, emailLine: w.email_line, where: w.where, emailQuote: quoteOk(w),
-        xDmTopic: w.x_dm_topic, pilotPriceUsd: Number(settings.pilot_price_usd ?? 1000), pilotMonday: monday, dates,
-        hasX, emailValid: email.status === "valid",
-      });
-      const code = codeChecks({
-        w, ids, group, messages, emailStatus: email.status, postRule: POST_RULES[mode], companyFactIds, theirIds,
-        identity: { name, company: yc.name, batch: yc.batch, ycNames: yc.founders.map((f) => f.name), ycCompany: yc.name, ycBatch: yc.batch },
-      });
-      let judge: any = null;
-      let judgeChecks: CheckResult[] = [];
-      if (w.hook) {
-        judge = await judgeOnce(w);
-        judgeChecks = judgeChecksOf(judge);
-        if (keep) judgeChecks = judgeChecks.map((c) => keep.only.includes(c.check) ? c : keep.checks.find((k) => k.check === c.check) ?? c);
+    /** Code checks always (free). The judge runs only once the code checks pass ("before the judges"),
+     *  and after that re-runs only the judge checks that failed; passed ones carry over. */
+    let judgeState: CheckResult[] | null = null;
+    let lastJudge: any = null;
+    const evaluate = async (w: Written) => {
+      const messages = messagesOf(w);
+      const code = codeOf(w, messages);
+      const codeFailing = code.filter(blocking);
+      let judgeChecks: CheckResult[] = judgeState ?? [];
+      if (!codeFailing.length && w.hook) {
+        const toRun = judgeState ? judgeState.filter((c) => !c.pass).map((c) => c.check) : JUDGE_CHECKS;
+        if (toRun.length) {
+          lastJudge = await judgeOnce(w, messages);
+          const fresh = judgeChecksOf(lastJudge);
+          judgeChecks = fresh.map((c) => toRun.includes(c.check) ? c : judgeState!.find((k) => k.check === c.check)!);
+          judgeState = judgeChecks;
+        }
       }
       const all = [...code, ...judgeChecks];
-      return { messages, checks: all, judge, failing: all.filter((c) => !c.pass && c.onFail !== "skip_email" && c.onFail !== "none") };
+      const judged = !!judgeState;
+      return { messages, checks: all, judge: lastJudge, judged, failing: all.filter(blocking) };
     };
 
-    const write = (extra = "", label = "write") =>
-      chatJson<Written>(spend, writeModel, writePrompt(group, mode), writerInput(extra), { maxTokens: 14000, label, effort: opts.effort });
-
-    // ---------- 5. Write (strong model) and self-check ----------
-    let written = await write();
+    // ---------- 5. Write (strong model), then up to 3 repair rounds ----------
+    const rule = POST_RULES[mode];
+    let written = await chatJson<Written>(spend, writeModel, writePrompt(group, mode), writerInput(), { maxTokens: 14000, label: "write", effort: opts.effort });
     let result = await evaluate(written);
     const attempts: any[] = [{ step: "draft", checks: result.checks }];
-    const isClaimsOnly = (r: typeof result) =>
-      r.failing.some((c) => c.check === "claims_supported") && r.failing.every((c) => c.check === "claims_supported" || c.check === "would_post_today");
+    const maxRounds = opts.noFixes ? 0 : (opts.maxRounds ?? 3);
 
-    if (!opts.noFixes) {
-      // a) Anything besides unsupported claims: one full rewrite (hold-type failures are never rewritten).
-      if (result.failing.length && !isClaimsOnly(result) && result.failing.every((c) => c.onFail === "rewrite")) {
-        const problems = result.failing.map((c) => `- ${c.check}: ${c.detail}`).join("\n");
-        written = await write(`PREVIOUS DRAFT:\n${JSON.stringify(written)}\n\nPROBLEMS FOUND (fix only these):\n${problems}`, "rewrite");
-        result = await evaluate(written);
-        attempts.push({ step: "rewrite", checks: result.checks });
-      }
-      // b) Unsupported claims: cut or rewrite only the flagged sentences, then re-run
-      //    claims_supported and would_post_today once (Abhinav, Dec 14). The check stays strict.
-      if (isClaimsOnly(result)) {
-        const flagged = (result.judge?.unsupported ?? []).map((u: any) => `- ${u.where}: "${u.claim}" (${u.problem})`).join("\n");
-        const repair = await chatJson<{ edits: { old: string; new: string }[] }>(spend, writeModel, REPAIR_PROMPT,
-          `RESEARCH:\n${JSON.stringify({ facts: research.facts, voice_samples: research.voice_samples, opinions: research.opinions })}\n\nMATERIAL:\n${JSON.stringify({ known_for: written.known_for, topics: written.topics, video_ideas: written.video_ideas, posts: written.posts })}\n\nFLAGGED CLAIMS:\n${flagged}\n\nReturn only the JSON.`,
-          { maxTokens: 3000, label: "repair", effort: opts.effort });
-        const fixed = applyEdits(written, repair.edits ?? []);
-        written = fixed.w;
-        result = await evaluate(written, { checks: result.checks, only: ["claims_supported", "would_post_today"] });
-        attempts.push({ step: "repair", edits: repair.edits, applied: fixed.applied, missed: fixed.missed, checks: result.checks });
-      }
+    for (let round = 1; round <= maxRounds; round++) {
+      const done = result.failing.length === 0 && result.judged;
+      if (done || !written.hook || result.failing.some((c) => c.onFail === "hold")) break;
+      const HINTS: Record<string, string> = {
+        message_lengths: " (the LinkedIn message and email 1 are built from email_line: shorten email_line, 4 to 10 words)",
+        claims_supported: " (lines under messages come from email_line, or from x_dm_topic for the X DM: fix those fields)",
+      };
+      const problems = result.failing.map((c) => `- ${c.check}: ${c.detail}${HINTS[c.check] ?? ""}`).join("\n");
+      const scope = scopeOf(result.failing.map((c) => `${c.check}: ${c.detail}`));
+      if (result.failing.some((c) => c.check === "message_lengths")) scope.emailLine = true;
+      const material = {
+        known_for: written.known_for, email_line: written.email_line, where: written.where, email_quote: quoteOk(written), x_dm_topic: xTopic?.topic ?? null,
+        topics: written.topics.map((t, i) => ({ index: i + 1, ...t })),
+        video_ideas: written.video_ideas.map((v, i) => ({ index: i + 1, ...v })),
+        posts: written.posts.map((p, i) => ({ index: i + 1, words: (p.text.match(/\S+/g) ?? []).length, ...p })),
+      };
+      const repair = await chatJson<Repair>(spend, writeModel, REPAIR_PROMPT,
+        `LENGTH RULES: ${rule.count} posts, each ${rule.min} to ${rule.max} words${mode === "thin" ? ", short and casual in their own voice" : ""}.\n\nRESEARCH:\n${JSON.stringify({ facts: research.facts, voice_samples: research.voice_samples, opinions: research.opinions })}\n\nALREADY POSTED (never open a post with these words):\n${JSON.stringify((research.already_posted ?? []).map((p: any) => p.text))}\n\nTHEIR X POSTS (for x_dm_topic, 2 to 6 words saying only what one of these says):\n${JSON.stringify(xPosts.map((p: any) => ({ url: p.url, text: p.text })))}\n\nMATERIAL:\n${JSON.stringify(material)}\n\nPROBLEMS (fix only these):\n${problems}\n\nReturn only the JSON.`,
+        { maxTokens: 6000, label: `repair ${round}`, effort: opts.effort });
+      const fixed = applyRepair(written, repair, scope);
+      written = fixed.w;
+      if (repair.x_dm_topic && xTopic && (scope.xDm || scope.any)) { xTopic = { ...xTopic, topic: repair.x_dm_topic.toLowerCase().replace(/["'.]/g, "").trim() }; fixed.changed.push("x dm topic"); }
+      result = await evaluate(written);
+      attempts.push({ step: `repair ${round}`, changed: fixed.changed, missed: fixed.missed, refused: fixed.refused, checks: result.checks });
+    }
+    if (!result.judged && result.failing.length === 0) {
+      // Code checks pass but the judge never ran (it can't be skipped): run it once.
+      result = await evaluate(written);
     }
 
     const plan = {
@@ -339,9 +437,9 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
       pilot_monday: monday,
       offer: { pilot_usd: Number(settings.pilot_price_usd ?? 1000), monthly_usd: Number(settings.monthly_price_usd ?? 4000), capacity: settings.new_founders_per_month },
     };
-    const passed = result.failing.length === 0;
+    const passed = result.failing.length === 0 && result.judged;
     const steps = attempts.map((a) => a.step).join(", then ");
-    const reason = passed ? null : `failed after ${steps}: ${result.failing.map((c) => `${c.check} (${c.detail})`).join("; ")}`;
+    const reason = passed ? null : `failed after ${steps}: ${result.failing.map((c) => `${c.check} (${c.detail})`).join("; ") || "the judge never ran (no hook)"}`;
 
     if (opts.dryRun) {
       await save({ cost_usd: +(prior + spend.total).toFixed(5) });
@@ -349,7 +447,7 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
     }
     return finish(passed ? "queued" : "held", reason, {
       hook: written.hook?.text ?? null, hook_source_url: written.hook?.source_url ?? null,
-      assets: { post_mode: mode, email_quote: quoteOk(written), topics: written.topics, audience: written.audiences, video_ideas: written.video_ideas, posts: written.posts, email_line: written.email_line, where: written.where, x_dm_topic: written.x_dm_topic, x_dm_source: written.x_dm_source, plan },
+      assets: { post_mode: mode, email_quote: quoteOk(written), topics: (() => { const used = new Set<string>(); return written.topics.map((t) => { const quote = /^q\d+$/.test(t.from_id ?? "") && research.voice_samples.some((q: any) => q.id === t.from_id) && !used.has(t.from_id); if (quote) used.add(t.from_id); return { topic: t.topic, from_id: t.from_id, their_line: quote ? t.their_line : null }; }); })(), audience: written.audiences, video_ideas: written.video_ideas, posts: written.posts, email_line: written.email_line, where: written.where, x_dm_topic: xTopic?.topic ?? null, x_dm_source: xTopic?.url ?? null, plan },
       messages: result.messages,
       checks: { passed, attempts, judge: result.judge, cost: { total: +spend.total.toFixed(5), by_kind: spend.byKind(), used: spend.used } },
     });

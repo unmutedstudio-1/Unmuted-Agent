@@ -53,7 +53,40 @@ const AI_WORDS = [
   "the truth is", "let that sink in", "dive into", "passionate about", "fast-paced world", "crucial",
   "pivotal", "robust", "landscape", "navigate", "foster", "testament", "additionally", "moreover", "furthermore",
   "the real problem is", "was never the hard part", "matters most to me",
+  // the rest of the old app's BANNED list (agent/check.py)
+  "here is how", "here is what", "here is why", "the real problem was", "the real question is",
+  "is never the hard part", "is easy to claim", "the question was always", "the question is always",
 ];
+
+// Ported from the old app's agent/check.py (Dec 14): "Not X, it's Y" and its cousins read as AI.
+// Each pattern is one shape of it. Run on lowercased text.
+export const NOT_X_PATTERNS: RegExp[] = [
+  /\b(?:is|was|are)(?: not|n't) (?:a|an|the) [\w$,'-]+(?: [\w$,'-]+){0,4}[.,;] +(?:it|this|that)(?:'s| is| was)\b/,
+  /\byou (?:do not|don't) have (?:a |an )?[\w-]+(?: [\w-]+)?, you have\b/,
+  /\b(?:a|an|the) [\w-]+(?: [\w-]+)?, not (?:a|an|the) [\w-]+/,
+  /\bnot (?:because|just|only) [^.]{1,60}, (?:but )?(?:because|also)\b/,
+  /\bit'?s not (?:about )?[^.]{1,40}[.,] +it'?s\b/,
+  /(?:,| and| but) not (?:in |on |at |by |for |with |from |a |an |the |just |only |because )/,
+  /\bbut the [\w-]+ (?:is|was|are|isn't|wasn't|aren't)(?: not)?[.,]/,
+  /, not [\w-]+(?: [\w-]+)?(?:[.,\n]|$)/,
+  /\b(?:isn't|aren't|wasn't|doesn't|don't|didn't) [\w ]{1,25}\. +(?:it|they|this|that|we|you)(?:'s|'re| is| are| gets?| just)\b/,
+  /(?:^|[.!?:]\s+)not (?:the|a|an|just|only|because|about)\b[^.\n]{0,60}\./,
+  /\b(?:is|are|was) not\.(?:\s|$)/,
+  /\bnot only\b[^.\n]{0,60}\. +(?:it|this|that|they)(?:'s| is| was| are)\b/,
+  /\bstops? being\b[^\n]{0,120}?\b(?:it |and )?becomes?\b/,
+];
+// Copy that narrates where a fact came from or tours the website (old app's SOURCE_TALK).
+export const SOURCE_TALK = new RegExp(
+  String.raw`\b(?:on|from|at) our (?:web ?site|site|homepage|home page|linkedin|about page|yc (?:profile|page|listing))\b` +
+  String.raw`|\bour (?:web ?site|site|homepage|home page|linkedin(?: page)?|about page|yc (?:profile|page|listing)|profile) (?:says|said|lists|listed|shows|showed|puts|states|mentions|notes)\b` +
+  String.raw`|\bas (?:listed|stated|shown|noted|mentioned) (?:on|in)\b` +
+  String.raw`|\baccording to (?:our|the) (?:site|website|homepage|linkedin|profile|yc)\b` +
+  String.raw`|\b(?:the )?details are on our\b` +
+  String.raw`|\b(?:the|our|this) (?:home ?page|landing page|pricing page|web ?site|site|page)(?: currently| now)? (?:says|lists|listed|shows|showed|displays|features|states|puts|reads|has)\b` +
+  String.raw`|\bwhat (?:the|our) (?:home ?page|page|site|website) (?:shows|says|lists|has)\b` +
+  String.raw`|\b(?:sits|is|are|lives|listed) (?:right )?on (?:the|our) (?:home ?page|page|site|website|landing page|pricing page)\b` +
+  String.raw`|\bon (?:the|our) (?:home ?page|landing page|pricing page)\b` +
+  String.raw`|\bcurrently lists\b|\bpublished as of\b`, "m");
 // Spec section 2 wording rules: never describe Unmuted this way, never point at silence, no old terms.
 const OFFER_BANS = [
   "linkedin writer", "ghostwrit", "content plan", "free content plan", "newsletter", "linkedin posts",
@@ -82,6 +115,7 @@ export function codeChecks(args: {
   postRule: { count: number; min: number; max: number };
   companyFactIds: Set<string>; // facts about the company (product facts)
   theirIds: Set<string>;       // their own words (q ids) and facts about the founder
+  alreadyPosted?: string[];    // texts of posts they already published
   messages: ReturnType<typeof import("./messages").buildMessages>;
   identity: { name: string; company: string; batch: string; ycNames: string[]; ycCompany: string; ycBatch: string };
   emailStatus: string;
@@ -159,6 +193,27 @@ export function codeChecks(args: {
     for (const [where, t] of [...texts, ...msgTexts]) for (const re of AFTER_DEMO_DAY_BANS) if (re.test(t)) style.push(`${where}: after-Demo-Day ban "${t.match(re)![0]}"`);
   }
   push("no_banned_words_or_dashes", style.length === 0, style.join("; "), "rewrite");
+
+  // Old app's code check: "not X, it's Y" shapes and copy that narrates the website (not in fixed DMs).
+  const shapes: string[] = [];
+  for (const [where, t] of texts) {
+    const low = t.toLowerCase();
+    for (const re of NOT_X_PATTERNS) { const m = low.match(re); if (m) { shapes.push(`${where}: "not X, it's Y" shape in "${m[0].trim()}"`); break; } }
+    const src = low.match(SOURCE_TALK);
+    if (src) shapes.push(`${where}: talks about the website, not the business: "${src[0]}"`);
+  }
+  push("no_not_x_or_website_talk", shapes.length === 0, shapes.join("; "), "rewrite");
+
+  // A post must not open by repeating one of their published posts word for word.
+  const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9$%]+/g, " ").trim();
+  const posted = (args.alreadyPosted ?? []).map(flat);
+  const copied: string[] = [];
+  w.posts.forEach((p, i) => {
+    const first = flat(p.text.split(/(?<=[.?!])\s|\n/)[0] ?? "");
+    const opening = first.split(" ").slice(0, 12).join(" ");
+    if (opening.split(" ").length >= 5 && posted.some((x) => x.includes(opening))) copied.push(`post ${i + 1} opens with their own published words: "${p.text.split(/(?<=[.?!])\s|\n/)[0]}"`);
+  });
+  push("opening_not_copied", copied.length === 0, copied.join("; "), "rewrite");
 
   // 4. Lengths: email 1 under 160 words, LinkedIn note under 200 chars, DMs under 280 chars.
   const len: string[] = [];

@@ -24,7 +24,7 @@ for (const f of rows as any[]) {
   L.push(`Post mode: ${a.post_mode ?? "full"} · Email 1 quote: ${a.email_quote ? `"${a.email_quote}"` : "none (paraphrase used)"}`, "");
   L.push(`Hook: ${f.hook ?? "(none)"}  \nSource: ${f.hook_source_url ?? ""}`, "");
   if (plan.header) L.push(`### Plan page content`, `**${plan.header}**  \n${plan.known_for ?? ""}`, "");
-  L.push(`### What you'd be known for`, ...(a.topics ?? []).map((t: any) => `- ${t.topic}  \n  _their line (${t.from_id}):_ "${t.their_line}"`), "");
+  L.push(`### What you'd be known for`, ...(a.topics ?? []).map((t: any) => t.their_line ? `- ${t.topic}  \n  _their line (${t.from_id}):_ "${t.their_line}"` : `- ${t.topic}`), "");
   L.push(`### Who it reaches`, ...(a.audience ?? []).map((x: any) => `- **${x.who}** (${x.where}): ${x.needs}`), "");
   L.push(`### Video ideas`, ...(a.video_ideas ?? []).map((v: any, i: number) => `${i + 1}. **${v.hook}**  \n   ${v.covers} _(${(v.ids ?? []).join(", ")})_`), "");
   L.push(`### Posts`, ...(a.posts ?? []).flatMap((p: any, i: number) => [`**Post ${i + 1}** _(${(p.ids ?? []).join(", ")}, ${(p.text.match(/\S+/g) ?? []).length} words)_`, "", p.text, ""]));
@@ -36,7 +36,7 @@ for (const f of rows as any[]) {
   }
   L.push(`### Self-check`);
   (f.checks?.attempts ?? []).forEach((att: any, i: number) => {
-    L.push(`${({ draft: "First draft", rewrite: "After the rewrite", repair: `After the repair (${att.applied} edits applied${att.missed?.length ? `, ${att.missed.length} not found` : ""})` } as any)[att.step] ?? att.step}:`, ...att.checks.map((c: any) => `- ${c.pass ? "PASS" : "FAIL"} ${c.check}${c.detail ? `: ${c.detail}` : ""}`), "");
+    L.push(`${att.step === "draft" ? "First draft" : `After ${att.step} (changed: ${(att.changed ?? []).join(", ") || "nothing"}${att.refused?.length ? `; refused, not flagged: ${att.refused.join(", ")}` : ""})`}:`, ...att.checks.map((c: any) => `- ${c.pass ? "PASS" : "FAIL"} ${c.check}${c.detail ? `: ${c.detail}` : ""}`), "");
   });
   L.push(`### Facts (${(f.facts ?? []).length})`, ...(f.facts ?? []).map((x: any) => `- ${x.id} [${x.about}] ${x.text} <${x.source_url}>`), "");
   const vs = f.research?.voice_samples ?? [];
