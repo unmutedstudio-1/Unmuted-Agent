@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev:trigger": "trigger dev",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "import:dnc": "node --env-file=.env --import tsx scripts/import-contacted.ts"
   },
   "dependencies": {
     "@trigger.dev/sdk": "^4.9.7"
