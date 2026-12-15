@@ -2,6 +2,7 @@
 // It only writes touch rows; Abhinav does every LinkedIn and X action himself.
 import { getSettings, insertIgnore, selectRows, updateRows, inList } from "./supabase";
 import { todayIst } from "./dates";
+import { assignArms, ELEMENT_KIND, runningExperiment, winningVariants, withVariants, type Arm } from "./experiments";
 
 const KINDS = [
   { kind: "li_request", channel: "linkedin", text: (m: any) => m.li_request?.note ?? null },
@@ -17,8 +18,18 @@ export async function buildDeskQueue(): Promise<QueueResult> {
   const s = await getSettings();
 
   // 1. Every LinkedIn and X touch of every written, active founder, dated from their messages.
+  // A running X DM or LinkedIn message test (10.4) gives each new founder version A or B.
   const founders = (await selectRows("founders",
-    `select=id,linkedin_url,x_handle,messages&status=in.${inList(["queued", "active"])}&messages=not.is.null`)) as any[];
+    `select=id,company,founder_group,linkedin_url,x_handle,messages&status=in.${inList(["queued", "active"])}&messages=not.is.null`)) as any[];
+  const exp = await runningExperiment();
+  const won = await winningVariants();
+  const tested = exp && ["x_dm", "li_message"].includes(ELEMENT_KIND[exp.element]) ? exp : null;
+  let arms = new Map<string, Arm>();
+  if (tested && founders.length) {
+    const kind = ELEMENT_KIND[tested.element];
+    const has = new Set(((await selectRows("touches", `select=founder_id&kind=eq.${kind}&founder_id=in.${inList(founders.map((f) => f.id))}`)) as any[]).map((t) => String(t.founder_id)));
+    arms = await assignArms(tested, founders.filter((f) => f.messages?.[kind]?.due && !has.has(f.id)).map((f) => ({ id: f.id, group: f.founder_group })));
+  }
   const rows: Record<string, unknown>[] = [];
   for (const f of founders) {
     for (const k of KINDS) {
@@ -26,10 +37,14 @@ export async function buildDeskQueue(): Promise<QueueResult> {
       if (!m || m.skip || !m.due || !m.day) continue;
       if (k.channel === "linkedin" && !f.linkedin_url) continue;
       if (k.channel === "x" && !f.x_handle) continue;
+      const arm = tested && ELEMENT_KIND[tested.element] === k.kind ? arms.get(f.id) ?? null : null;
+      const text = k.text(f.messages);
       rows.push({
-        founder_id: f.id, day: m.day, channel: k.channel, kind: k.kind, due_date: m.due, text: k.text(f.messages),
+        founder_id: f.id, day: m.day, channel: k.channel, kind: k.kind, due_date: m.due,
+        text: text ? withVariants(text, f.company, null, k.kind, won, tested, arm) : text,
         target_url: k.channel === "linkedin" ? f.linkedin_url : `https://x.com/${String(f.x_handle).replace(/^@/, "")}`,
         status: "scheduled",
+        ...(arm && tested ? { experiment_id: tested.id, arm } : {}),
       });
     }
   }

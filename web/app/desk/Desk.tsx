@@ -4,6 +4,7 @@ import { SECONDS, type Card, type Desk as DeskData } from "@/lib/types";
 import { done, skip, notConnected, replied, undo, refresh } from "./actions";
 import { Chevron, em } from "@/components/ui";
 import ReplyNow, { PasteReply } from "./ReplyNow";
+import { AddSignal, WarmInbound } from "./Signals";
 
 const KIND_LABEL: Record<Card["kind"], string> = {
   li_request: "LinkedIn request", li_message: "LinkedIn message", x_follow: "X follow", x_dm: "X DM",
@@ -118,7 +119,7 @@ export default function Desk({ initial }: { initial: DeskData }) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Typing in a box (pasting a reply) is never a desk key.
     const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === "TEXTAREA" || tag === "INPUT") return;
+    if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
     const k = e.key.toLowerCase();
     if (k === "?") { setHelp((h) => !h); return; }
     if (help && k === "escape") { setHelp(false); return; }
@@ -198,7 +199,9 @@ export default function Desk({ initial }: { initial: DeskData }) {
 
       {/* Section 9: replies come before new sends */}
       <ReplyNow replies={data.replies} onChange={pull} />
-      {data.replies.length > 0 && <p className="up-mute mt-12 text-[0.85rem]">Then today&apos;s actions</p>}
+      {/* 10.1: people who engaged but aren't founders we track */}
+      <WarmInbound people={data.warmInbound} locked={locked} onChange={pull} />
+      {(data.replies.length > 0 || data.warmInbound.length > 0) && <p className="up-mute mt-12 text-[0.85rem]">Then today&apos;s actions</p>}
 
       {!c ? (
         <div className="up-card up-rise mt-8 px-8 py-16 text-center">
@@ -289,6 +292,9 @@ export default function Desk({ initial }: { initial: DeskData }) {
 
       {(last && canUndo) && <p className="up-pill mt-6">{last.label} · U to undo</p>}
       {error && <p className="mt-4 text-[0.92rem]" style={{ color: "var(--you-fg)" }}>{error}</p>}
+
+      {/* 10.1: record a signal the notification emails didn't catch */}
+      <AddSignal onAdded={pull} />
 
       {takeover && (
         <div className="fixed inset-0 z-40 grid place-items-center p-5" style={{ background: "rgba(0,0,0,.55)" }} onClick={() => setTakeover(null)}>

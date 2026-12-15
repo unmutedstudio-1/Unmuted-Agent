@@ -1,7 +1,8 @@
-// Scheduled Telegram messages (9.3): morning ping at 9:30 IST, Friday report at 18:00 IST.
+// Scheduled Telegram messages (9.3): morning ping at 9:30 IST, Friday report and learning loop at 18:00 IST.
 import { schedules } from "@trigger.dev/sdk";
 import { todayIst } from "../lib/dates";
-import { fridayReport, morningPing } from "../lib/reports";
+import { fridayReport, morningPing, saveReport } from "../lib/reports";
+import { learningLoop } from "../lib/experiments";
 import { alert } from "../lib/telegram";
 
 export const morningPingTask = schedules.task({
@@ -22,6 +23,10 @@ export const fridayReportTask = schedules.task({
   cron: { pattern: "0 18 * * 5", timezone: "Asia/Kolkata" },
   run: async () => {
     const today = todayIst();
-    return { sent: await alert({ kind: "friday", text: await fridayReport(today), dedupeKey: `friday:${today}` }) };
+    // The learning loop runs first, so the report carries the test's latest numbers (10.4).
+    const experiment = await learningLoop(today);
+    const report = await fridayReport(today, experiment);
+    await saveReport(today, report.text, report.numbers);
+    return { sent: await alert({ kind: "friday", text: report.text, dedupeKey: `friday:${today}` }) };
   },
 });

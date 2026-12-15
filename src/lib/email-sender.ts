@@ -18,6 +18,7 @@ import { toMail } from "./gmail";
 import { processReply } from "./replies";
 import { getSettings, inList, insertIgnore, insertRows, selectRows, updateRows } from "./supabase";
 import { alert } from "./telegram";
+import { assignArms, ELEMENT_KIND, runningExperiment, winningVariants, withVariants, type Arm, type Experiment } from "./experiments";
 
 export const EMAIL_KINDS = ["email_1", "email_2", "email_3"] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
@@ -92,21 +93,67 @@ async function sentToday(today: Ymd): Promise<{ cold: Record<string, number>; to
 
 // ---------------------------------------------------------------- touches from messages
 
-/** Email touches for every founder in sequence, from their written messages (like the desk queue). */
+/** Email touches for every founder in sequence, from their written messages (like the desk queue).
+ *  The running test (10.4) gives each founder version A or B of its element; finished tests apply
+ *  their winning wording. Email 1 touches made before the test started join it while still unsent. */
 export async function syncEmailTouches(): Promise<number> {
-  const founders = (await selectRows("founders", `select=id,messages&status=in.${inList(IN_SEQUENCE)}&messages=not.is.null`)) as any[];
+  const founders = (await selectRows("founders", `select=id,company,founder_group,messages&status=in.${inList(IN_SEQUENCE)}&messages=not.is.null`)) as any[];
+  const exp = await runningExperiment();
+  const won = await winningVariants();
+  const testsEmail1 = exp && ELEMENT_KIND[exp.element] === "email_1" ? exp : null;
+
+  // Founders who still need a version: no email 1 touch yet, or an unsent one from before the test.
+  let arms = new Map<string, Arm>();
+  let joining: any[] = [];
+  if (testsEmail1 && founders.length) {
+    const existing = (await selectRows("touches",
+      `select=id,founder_id,status,experiment_id,is_test&kind=eq.email_1&founder_id=in.${inList(founders.map((f) => f.id))}`)) as any[];
+    const has = new Set(existing.map((t) => String(t.founder_id)));
+    joining = existing.filter((t) => t.status === "scheduled" && !t.experiment_id && !t.is_test);
+    const need = founders.filter((f) => f.messages?.email_1 && !f.messages.email_1.skip &&
+      (!has.has(f.id) || joining.some((t) => String(t.founder_id) === f.id)));
+    arms = await assignArms(testsEmail1, need.map((f) => ({ id: f.id, group: f.founder_group })));
+  }
+
   const rows: Record<string, unknown>[] = [];
   for (const f of founders) {
     for (const kind of EMAIL_KINDS) {
       const m = f.messages?.[kind];
       if (!m || m.skip || !m.due || !m.day || !m.body) continue;
+      const arm = kind === "email_1" ? arms.get(f.id) ?? null : null;
       rows.push({
-        founder_id: f.id, day: m.day, channel: "email", kind, due_date: m.due, text: m.body,
-        subject: kind === "email_1" ? m.subject ?? null : null, status: "scheduled",
+        founder_id: f.id, day: m.day, channel: "email", kind, due_date: m.due,
+        text: withVariants(m.body, f.company, null, kind, won.filter((w) => w.element !== "email_1_subject"), testsEmail1?.element === "email_1_cta" ? testsEmail1 : null, arm),
+        subject: kind === "email_1" ? subjectFor(f, won, testsEmail1, arm) : null, status: "scheduled",
+        ...(arm && testsEmail1 ? { experiment_id: testsEmail1.id, arm } : {}),
       });
     }
   }
-  return (await insertIgnore("touches", rows, "founder_id,kind,day")).length;
+  const created = (await insertIgnore("touches", rows, "founder_id,kind,day")).length;
+
+  // Unsent email 1 touches from before the test join it now, with their version's text.
+  for (const t of joining) {
+    const f = founders.find((x) => x.id === String(t.founder_id));
+    const arm = arms.get(String(t.founder_id));
+    if (!f || !arm || !testsEmail1) continue;
+    const m = f.messages.email_1;
+    await updateRows("touches", `id=eq.${t.id}&status=eq.scheduled`, {
+      experiment_id: testsEmail1.id, arm, subject: subjectFor(f, won, testsEmail1, arm),
+      text: withVariants(m.body, f.company, null, "email_1", won.filter((w) => w.element !== "email_1_subject"), testsEmail1.element === "email_1_cta" ? testsEmail1 : null, arm),
+    });
+  }
+  for (const [id, arm] of arms) await updateRows("founders", `id=eq.${id}`, { experiment_arm: arm });
+  return created;
+}
+
+/** Email 1's subject: B if B won the subject test, or if this founder has B in the running subject test. */
+function subjectFor(f: any, won: Experiment[], running: Experiment | null, arm: Arm | null): string | null {
+  const m = f.messages?.email_1;
+  if (!m) return null;
+  const bWon = won.some((w) => w.element === "email_1_subject");
+  if (bWon) return m.subject_b ?? m.subject ?? null;
+  if (running?.element === "email_1_subject" && arm === "b") return m.subject_b ?? m.subject ?? null;
+  return m.subject ?? null;
 }
 
 // ---------------------------------------------------------------- composing

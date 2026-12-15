@@ -16,7 +16,7 @@ import { RESEARCH_PROMPT } from "../prompts/research";
 import { POST_RULES, REPAIR_PROMPT, X_TOPIC_PROMPT, writePrompt, type PostMode } from "../prompts/write";
 import { chat } from "../lib/llm";
 
-type FounderRow = { x_handle: string | null; id: string; slug: string; company: string; yc_company_slug: string; website: string | null; research: any; cost_usd: number | string | null; email: string | null; email_status: string | null; x_user_id: string | null };
+type FounderRow = { x_handle: string | null; id: string; slug: string; company: string; yc_company_slug: string; website: string | null; research: any; cost_usd: number | string | null; email: string | null; email_status: string | null; x_user_id: string | null; batch_id: string | null };
 
 export type FounderResult = { founderId: string; status: string; reason: string | null; costUsd: number; written?: Written; checks?: any };
 
@@ -296,7 +296,11 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
 
     // ---------- 4. Dates and messages ----------
     const window = settings.no_cold_email_window as { start: string; end: string; resume: string };
-    const start = nextBatchStart(todayIst(), window);
+    // A founder picked into a batch (4.3) starts on that batch's day; otherwise the next batch day.
+    const batchDay = row.batch_id
+      ? String(((await selectRows("batches", `select=start_date&id=eq.${row.batch_id}`))[0] as any)?.start_date ?? "")
+      : "";
+    const start = batchDay && batchDay > todayIst() ? batchDay : nextBatchStart(todayIst(), window);
     const [e1, e2, e3] = emailDates(start);
     const pilots = await selectRows("pilots", "select=start_monday&refunded=eq.false");
     const booked: Record<string, number> = {};

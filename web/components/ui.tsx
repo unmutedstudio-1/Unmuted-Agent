@@ -19,9 +19,9 @@ export function Wordmark() {
   );
 }
 
-export function Nav({ active }: { active: "desk" | "settings" }) {
+export function Nav({ active }: { active: "today" | "desk" | "settings" }) {
   const link = (href: string, label: string, on: boolean) => (
-    <Link href={href} className="px-3 py-1.5 rounded-full text-[0.9rem] transition-colors"
+    <Link href={href} className="whitespace-nowrap rounded-full px-2.5 py-1.5 text-[0.86rem] transition-colors sm:px-3 sm:text-[0.9rem]"
       style={{ color: on ? "var(--fg)" : "var(--mute)", background: on ? "var(--ghost)" : "transparent" }}>{label}</Link>
   );
   return (
@@ -29,6 +29,7 @@ export function Nav({ active }: { active: "desk" | "settings" }) {
       style={{ background: "var(--nav)", backdropFilter: "blur(18px) saturate(1.4)", boxShadow: "inset 0 0 0 1px var(--line)" }}>
       <Wordmark />
       <div className="flex items-center gap-1">
+        {link("/today", "Today", active === "today")}
         {link("/desk", "Send Desk", active === "desk")}
         {link("/settings", "Settings", active === "settings")}
         <ModeToggle />

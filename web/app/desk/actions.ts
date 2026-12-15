@@ -4,6 +4,7 @@ import { db } from "@/lib/supabase";
 import { loadDesk, todayIst, settingsMap } from "@/lib/queue";
 import { safe } from "@/lib/safe";
 import { setFounderStatus, type StatusAction } from "@/lib/status";
+import { normLinkedin, normXHandle } from "@/lib/normalize";
 
 // The desk never sends anything. These actions only record what Abhinav did by hand.
 
@@ -181,3 +182,95 @@ async function markAnsweredImpl(replyId: string) {
 export async function saveReplyText(replyId: string, text: string) { return safe(() => saveReplyTextImpl(replyId, text)); }
 export async function setStatus(founderId: string, action: StatusAction) { return safe(() => setStatusImpl(founderId, action)); }
 export async function markAnswered(replyId: string) { return safe(() => markAnsweredImpl(replyId)); }
+
+// ---------------------------------------------------------------- signals (10.1)
+
+const WEIGHT: Record<string, "high" | "medium"> = { li_profile_view: "medium", x_follow_back: "medium", post_engaged: "high", manual: "medium" };
+const DM_NOW = new Set(["x_follow_back", "post_engaged"]);
+
+function randomSlug(base: string) {
+  const alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
+  const rand = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => alphabet[b % alphabet.length]).join("");
+  return `${base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "founder"}-${rand}`;
+}
+
+/**
+ * "Add signal" (10.1): Abhinav pastes a LinkedIn or X profile and says what they did. Recording a
+ * signal sends nothing, so it works while the desk is paused.
+ * - A founder we track: a signal; if they're already in a sequence their next action moves to today.
+ * - Someone new, marked as a YC founder (company slug given): a founder row at the front of the next batch.
+ * - Anyone else: the warm inbound list, with a DM drafted within the hour.
+ */
+async function addSignalImpl(link: string, kind: string, ycSlug: string | null): Promise<{ message: string }> {
+  const by = await requireOwner();
+  if (!(kind in WEIGHT)) throw new Error("Pick what they did.");
+  const li = normLinkedin(link);
+  const x = li ? null : normXHandle(link);
+  if (!li && !x) throw new Error("Paste a LinkedIn profile link (linkedin.com/in/…) or an X profile link or @handle.");
+  const sb = db();
+  const now = new Date().toISOString();
+
+  const { data: found } = li
+    ? await sb.from("founders").select("id,first_name,company,status,priority_at").ilike("linkedin_url", `%${li.replace(/^linkedin\.com/, "linkedin.com")}%`).limit(2)
+    : await sb.from("founders").select("id,first_name,company,status,priority_at").or(`x_handle.ilike.${x},x_handle.ilike.@${x}`).limit(2);
+  const founder = (found ?? [])[0] as any;
+
+  if (founder) {
+    const { data: sig } = await sb.from("signals").insert({
+      founder_id: founder.id, kind, source: "manual", weight: WEIGHT[kind], detail: `Added on the Send Desk by ${by}`,
+      url: li ? `https://www.${li}` : `https://x.com/${x}`, seen_at: now,
+    }).select("id").single();
+    const { count } = await sb.from("touches").select("id", { count: "exact", head: true })
+      .eq("founder_id", founder.id).eq("status", "sent").eq("is_test", false);
+    if ((count ?? 0) > 0) {
+      const { data: moved } = await sb.rpc("signal_pull_forward", { p_founder: founder.id, p_today: todayIst(), p_dm: DM_NOW.has(kind) });
+      if (sig) await sb.from("signals").update({ applied_at: now }).eq("id", sig.id);
+      return { message: Number(moved ?? 0) > 0
+        ? `${founder.first_name} (${founder.company}) is warm. Their next action is on today's desk.`
+        : `${founder.first_name} (${founder.company}) is warm. Nothing of theirs was left to move up.` };
+    }
+    if (!founder.priority_at) await sb.from("founders").update({ priority_at: now }).eq("id", founder.id);
+    if (sig) await sb.from("signals").update({ applied_at: now }).eq("id", sig.id);
+    return { message: `${founder.first_name} (${founder.company}) isn't contacted yet: they go to the front of the next batch.` };
+  }
+
+  // Not a founder we track. Never anyone on the do-not-contact list.
+  const { data: dnc } = await sb.from("do_not_contact").select("id").or(li ? `linkedin_url.eq.${li}` : `x_handle.eq.${x}`).limit(1);
+  if (dnc?.length) throw new Error("They're on the do-not-contact list. Nothing recorded.");
+
+  const slug = (ycSlug ?? "").trim().toLowerCase().replace(/^https?:\/\/(www\.)?ycombinator\.com\/companies\//, "").replace(/[^a-z0-9-]/g, "");
+  if (slug) {
+    const { data: same } = await sb.from("founders").select("id,company,status").eq("yc_company_slug", slug).limit(1);
+    if (same?.length) throw new Error(`We already track that company (${same[0].company}, ${same[0].status}). One founder per company.`);
+    const { data: f, error } = await sb.from("founders").insert({
+      slug: randomSlug(slug), first_name: "(pending)", company: slug, yc_company_slug: slug, status: "queued",
+      linkedin_url: li ? `https://www.${li}` : null, x_handle: x, priority_at: now,
+      research: { pick: { picked_for: "signal", signal: kind, added_by: by } },
+    }).select("id").single();
+    if (error || !f) throw new Error("Couldn't add them. Check the YC company link.");
+    await sb.from("signals").insert({ founder_id: f.id, kind, source: "manual", weight: WEIGHT[kind], applied_at: now, seen_at: now,
+      url: li ? `https://www.${li}` : `https://x.com/${x}`, detail: `Added on the Send Desk by ${by}` });
+    await sb.from("warm_inbound").upsert({
+      platform: li ? "linkedin" : "x", handle: li ?? x!, url: li ? `https://www.${li}` : `https://x.com/${x}`,
+      signal_kind: kind, weight: WEIGHT[kind], source: "manual", status: "moved_to_batch", yc_company_slug: slug, founder_id: f.id, seen_at: now,
+    }, { onConflict: "platform,handle" });
+    return { message: "Added to the front of the next batch. The agent researches them with that batch." };
+  }
+
+  await sb.from("warm_inbound").upsert({
+    platform: li ? "linkedin" : "x", handle: li ?? x!, url: li ? `https://www.${li}` : `https://x.com/${x}`,
+    signal_kind: kind, weight: WEIGHT[kind], source: "manual", status: "open", seen_at: now,
+  }, { onConflict: "platform,handle" });
+  return { message: "Added to Warm inbound. A short DM for them is drafted within the hour." };
+}
+
+async function warmSetImpl(id: string, status: "done" | "dismissed") {
+  await requireOwner();
+  if (status === "done") await guardOpen();
+  await db().from("warm_inbound").update({ status }).eq("id", id);
+  return loadDesk();
+}
+
+export async function addSignal(link: string, kind: string, ycSlug: string | null) { return safe(() => addSignalImpl(link, kind, ycSlug)); }
+export async function warmDone(id: string) { return safe(() => warmSetImpl(id, "done")); }
+export async function warmDismiss(id: string) { return safe(() => warmSetImpl(id, "dismissed")); }

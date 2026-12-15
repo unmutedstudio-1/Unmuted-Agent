@@ -2,8 +2,8 @@ import { io } from "next/cache";
 import { db } from "./supabase";
 import "server-only";
 
-import type { Kind, Card, Desk, ReplyCard } from "./types";
-export type { Kind, Card, Desk, ReplyCard } from "./types";
+import { SIGNAL_LABEL, type Kind, type Card, type Desk, type ReplyCard, type WarmPerson } from "./types";
+export type { Kind, Card, Desk, ReplyCard, WarmPerson } from "./types";
 
 const REPLY_LABEL: Record<string, string> = {
   details: "Yes, send the details", price: "How much?", not_now: "Not right now", in_house: "We do it ourselves",
@@ -34,6 +34,17 @@ async function loadReplies(): Promise<ReplyCard[]> {
   }
   // Interested first: they should hear back within the hour (9.2).
   return out.sort((a, b) => Number(b.status === "interested") - Number(a.status === "interested") || a.receivedAt.localeCompare(b.receivedAt));
+}
+
+/** 10.1: people who engaged but aren't founders we track, newest first. */
+async function loadWarmInbound(): Promise<WarmPerson[]> {
+  const { data } = await db().from("warm_inbound")
+    .select("id,platform,name,handle,url,signal_kind,draft_dm,seen_at,is_test")
+    .eq("status", "open").order("seen_at", { ascending: false }).limit(20);
+  return (data ?? []).map((w: any) => ({
+    id: w.id, platform: w.platform, name: w.name, handle: w.handle, url: w.url,
+    what: SIGNAL_LABEL[w.signal_kind] ?? "showed interest", draft: w.draft_dm, seenAt: w.seen_at, test: !!w.is_test,
+  }));
 }
 
 const ORDER: Kind[] = ["li_request", "li_message", "x_follow", "x_dm"];
@@ -113,10 +124,13 @@ export async function loadDesk(): Promise<Desk> {
     x_dm: { cap: Number(s.cap_x_dms ?? 10), used: used("x_dm") },
   };
 
-  // Warm: a signal in the last 24 hours (section 10). X DMs need a follow-back or engagement.
+  // Signals (10.1): warm = engaged in the last 24 hours (the block at the top, 7.5). X DMs need a
+  // counting signal from the last 14 days. An accepted LinkedIn request isn't interest on its own.
   const ids = [...new Set((rows ?? []).map((r: any) => r.founder_id))];
+  const days = Number((await settingsMap(["signal_days"])).signal_days ?? 14);
   const { data: sig } = ids.length
-    ? await sb.from("signals").select("founder_id,seen_at").in("founder_id", ids)
+    ? await sb.from("signals").select("founder_id,kind,seen_at").in("founder_id", ids).neq("kind", "li_accepted")
+      .gte("seen_at", new Date(Date.now() - days * 86400000).toISOString())
     : { data: [] as any[] };
   const since = Date.now() - 86400000;
   const warm = new Set((sig ?? []).filter((x: any) => new Date(x.seen_at).getTime() >= since).map((x: any) => x.founder_id));
@@ -143,5 +157,5 @@ export async function loadDesk(): Promise<Desk> {
     return true;
   });
 
-  return { replies: await loadReplies(), cards, paused: { everything: s.pause_everything === true, desk: s.send_desk_paused !== false }, caps, today };
+  return { replies: await loadReplies(), warmInbound: await loadWarmInbound(), cards, paused: { everything: s.pause_everything === true, desk: s.send_desk_paused !== false }, caps, today };
 }

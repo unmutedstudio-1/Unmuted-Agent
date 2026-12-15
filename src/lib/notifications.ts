@@ -1,11 +1,11 @@
-// LinkedIn and X notification emails (spec 9.1), forwarded by Abhinav's Gmail filter to the
-// agent inbox. We read who did what, match the founder, and hand real messages to processReply.
-// Accepted invites and follow-backs are signals (section 10), not replies.
+// LinkedIn and X notification emails (spec 9.1) under the Unmuted/Notifications label in Abhinav's
+// own Gmail. We read who did what, match the founder, and hand real messages to processReply.
+// Accepted invites, follow-backs and profile views are signals (section 10), not replies.
 
 import { normXHandle } from "./normalize";
 import { selectRows } from "./supabase";
 
-export type NoticeEvent = "message" | "accepted" | "follow" | "reply" | "mention";
+export type NoticeEvent = "message" | "accepted" | "follow" | "reply" | "mention" | "profile_view";
 export type Notice = {
   platform: "linkedin" | "x";
   event: NoticeEvent;
@@ -45,6 +45,11 @@ export function parseNotice(from: string, subject: string, body: string): Notice
     if (m) return { platform: "linkedin", event: "accepted", name: clean(m[1]), handle: null, text: null };
     m = subj.match(/^(.+?), start a conversation with your new connection/i);
     if (m) return { platform: "linkedin", event: "accepted", name: clean(m[1]), handle: null, text: null };
+    // 10.1: profile views are a medium signal. "Someone at Acme" and "N people" carry no name: skipped.
+    m = subj.match(/^your profile was viewed by (.+)$/i) ?? subj.match(/^(.+?)(?: and \d+ others?)? (?:just )?viewed your profile/i);
+    if (m && !/^(someone|\d+ people|people)\b/i.test(clean(m[1]))) {
+      return { platform: "linkedin", event: "profile_view", name: clean(m[1]), handle: null, text: null };
+    }
     m = subj.match(/^(?:new message from |you have a new message from )(.+)$/i)
       ?? subj.match(/^(.+?) (?:just )?(?:sent you a (?:new )?message|messaged you)/i)
       ?? subj.match(/^(.+?) replied to your (?:message|invitation)/i);

@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   const sb = await authClient();
   if (token_hash) {
     const { data, error } = await sb.auth.verifyOtp({ token_hash, type });
-    if (!error && data.user?.email?.toLowerCase() === OWNER) return NextResponse.redirect(new URL("/desk", request.url));
+    if (!error && data.user?.email?.toLowerCase() === OWNER) return NextResponse.redirect(new URL("/today", request.url));
     await sb.auth.signOut();
   }
   return NextResponse.redirect(new URL("/login?error=1", request.url));

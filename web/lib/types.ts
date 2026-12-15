@@ -46,8 +46,37 @@ export type ReplyCard = {
   test: boolean;
 };
 
+/** 10.1 warm inbound: someone engaged who isn't a founder we track, with a drafted DM. */
+export type WarmPerson = {
+  id: string;
+  platform: "linkedin" | "x";
+  name: string | null;
+  handle: string;
+  url: string;
+  what: string;                  // what they did, in plain words
+  draft: string | null;          // null until the hourly job writes it
+  seenAt: string;
+  test: boolean;
+};
+
+/** Signal kinds the Send Desk "Add signal" box offers (10.1). */
+export const SIGNAL_CHOICES = [
+  { kind: "li_profile_view", label: "Viewed my LinkedIn profile" },
+  { kind: "x_follow_back", label: "Followed me on X" },
+  { kind: "post_engaged", label: "Replied to or commented on my post" },
+  { kind: "manual", label: "Other interest" },
+] as const;
+export type SignalKind = (typeof SIGNAL_CHOICES)[number]["kind"];
+
+export const SIGNAL_LABEL: Record<string, string> = {
+  plan_opened_twice: "opened their plan page twice", plan_minute: "spent a minute on their plan page",
+  post_engaged: "replied to or commented on your post", x_follow_back: "followed you on X",
+  li_profile_view: "viewed your LinkedIn profile", manual: "showed interest", li_accepted: "accepted your request",
+};
+
 export type Desk = {
   replies: ReplyCard[];
+  warmInbound: WarmPerson[];
   cards: Card[];
   paused: { everything: boolean; desk: boolean };
   caps: Record<"li_request" | "x_follow" | "x_dm", { cap: number; used: number }>;

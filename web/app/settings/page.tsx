@@ -6,10 +6,12 @@ import { Nav, Chevron, em } from "@/components/ui";
 import Switch from "./Switch";
 import { saveForm } from "./actions";
 import Mailboxes from "./Mailboxes";
+import Experiments from "./Experiments";
 
 
 const KEYS = ["email_paused", "email1_opener", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything",
-  "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link", "mailbox_warmup_ramp", "warmup_paused"];
+  "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link", "mailbox_warmup_ramp", "warmup_paused",
+  "batch_picker_enabled", "batch_research_enabled"];
 
 function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
   return (
@@ -62,6 +64,10 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
               help="Keep off until auto-posting is turned off in the current app (section 13)." />
             <Switch k="linkedin_notes_enabled" value={s.linkedin_notes_enabled === true} title="LinkedIn notes"
               help="Only with LinkedIn Premium. When on, the desk copies a note with each request." />
+            <Switch k="batch_picker_enabled" value={s.batch_picker_enabled === true} title="Nightly batch picker"
+              help="At 1 AM on weeknights, picks the next batch day's 20 founders: signal founders first, then W27, then F26. Picking is free." />
+            <Switch k="batch_research_enabled" value={s.batch_research_enabled === true} title="Research the picks"
+              help="Researches and writes each picked founder overnight, about $0.10 to $0.20 each. Keep off until early January." />
           </div>
         </section>
 
@@ -105,7 +111,13 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
         </form>
 
         <section className="mt-16">
-          <Eyebrow n="04">Recent changes</Eyebrow>
+          <Eyebrow n="04">Tests</Eyebrow>
+          <p className="up-mute mt-3 text-[0.92rem]">One test at a time, on one element. Each founder gets version A or B. Tests change wording only, never price, refund or capacity.</p>
+          <Experiments />
+        </section>
+
+        <section className="mt-16">
+          <Eyebrow n="05">Recent changes</Eyebrow>
           {(log ?? []).length === 0 ? (
             <p className="up-mute mt-4 text-[0.92rem]">No changes yet.</p>
           ) : (

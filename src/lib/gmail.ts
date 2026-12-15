@@ -7,6 +7,7 @@
 //   "Unmuted/Notifications". The agent signs in read-only and only ever searches that label.
 //   It never reads, changes or deletes anything else.
 
+import { recordSignal } from "./signals";
 import { parseNotice, matchFounder } from "./notifications";
 import { normEmail } from "./normalize";
 import { processReply } from "./replies";
@@ -131,10 +132,11 @@ export async function pollSource(m: Source): Promise<{ checked: number; handled:
     const n = parseNotice(mail.from, mail.subject, mail.text);
     if (!n) { await markSeen(m.address, id, "not a notice"); continue; }
     const founderId = await matchFounder(n);
-    if (n.event === "accepted" || n.event === "follow") {
-      await insertRows("signals", {
-        founder_id: founderId, raw_handle: founderId ? null : (n.handle ?? n.name),
-        kind: n.event === "accepted" ? "li_accepted" : "x_follow_back", source: `${n.platform}_email`, weight: "high",
+    if (n.event === "accepted" || n.event === "follow" || n.event === "profile_view") {
+      const kind = n.event === "accepted" ? "li_accepted" : n.event === "follow" ? "x_follow_back" : "li_profile_view";
+      await recordSignal({
+        kind, founderId, platform: n.platform, handle: n.platform === "x" ? n.handle : null, name: n.name,
+        source: `${n.platform}_email`, detail: mail.subject,
       });
       await markSeen(m.address, id, `signal:${n.event}`);
       handled.push(`${n.platform} ${n.event}: ${n.name ?? n.handle}${founderId ? "" : " (no founder matched)"}`);

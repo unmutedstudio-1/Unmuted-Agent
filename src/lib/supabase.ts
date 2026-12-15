@@ -40,6 +40,16 @@ export async function insertRows<T extends Record<string, unknown>>(
   return (await call("POST", table, rows, { Prefer: "return=representation" })) as Record<string, unknown>[];
 }
 
+/** Call a database function (POST /rpc/name). */
+export async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
+  return (await call("POST", `rpc/${fn}`, args)) as T;
+}
+
+/** DELETE rows matching a PostgREST filter. */
+export async function deleteRows(table: string, filter: string) {
+  return (await call("DELETE", `${table}?${filter}`, undefined, { Prefer: "return=representation" })) as Record<string, unknown>[];
+}
+
 /** PATCH rows matching a PostgREST filter, e.g. "id=eq.<uuid>". */
 export async function updateRows(table: string, filter: string, patch: Record<string, unknown>) {
   return (await call("PATCH", `${table}?${filter}`, patch, { Prefer: "return=representation" })) as Record<string, unknown>[];
