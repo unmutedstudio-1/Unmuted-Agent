@@ -235,7 +235,7 @@ async function addSignalImpl(link: string, kind: string, ycSlug: string | null):
   }
 
   // Not a founder we track. Never anyone on the do-not-contact list.
-  const { data: dnc } = await sb.from("do_not_contact").select("id").or(li ? `linkedin_url.eq.${li}` : `x_handle.eq.${x}`).limit(1);
+  const { data: dnc } = await sb.from("do_not_contact").select("id").neq("scope", "none").or(li ? `linkedin_url.eq.${li}` : `x_handle.eq.${x}`).limit(1);
   if (dnc?.length) throw new Error("They're on the do-not-contact list. Nothing recorded.");
 
   const slug = (ycSlug ?? "").trim().toLowerCase().replace(/^https?:\/\/(www\.)?ycombinator\.com\/companies\//, "").replace(/[^a-z0-9-]/g, "");
