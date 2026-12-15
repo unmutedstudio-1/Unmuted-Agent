@@ -30,12 +30,16 @@ export async function buildDeskQueue(): Promise<QueueResult> {
     const has = new Set(((await selectRows("touches", `select=founder_id&kind=eq.${kind}&founder_id=in.${inList(founders.map((f) => f.id))}`)) as any[]).map((t) => String(t.founder_id)));
     arms = await assignArms(tested, founders.filter((f) => f.messages?.[kind]?.due && !has.has(f.id)).map((f) => ({ id: f.id, group: f.founder_group })));
   }
+  // LinkedIn-only blocks (Dec 15): founders the old app imported but never contacted get no LinkedIn actions.
+  const liUrls = founders.map((f) => f.linkedin_url).filter(Boolean);
+  const liBlocked = new Set(liUrls.length ? ((await selectRows("do_not_contact",
+    `select=linkedin_url&scope=in.(all,linkedin)&linkedin_url=in.${inList(liUrls)}`)) as any[]).map((r) => r.linkedin_url) : []);
   const rows: Record<string, unknown>[] = [];
   for (const f of founders) {
     for (const k of KINDS) {
       const m = f.messages?.[k.kind];
       if (!m || m.skip || !m.due || !m.day) continue;
-      if (k.channel === "linkedin" && !f.linkedin_url) continue;
+      if (k.channel === "linkedin" && (!f.linkedin_url || liBlocked.has(f.linkedin_url))) continue;
       if (k.channel === "x" && !f.x_handle) continue;
       const arm = tested && ELEMENT_KIND[tested.element] === k.kind ? arms.get(f.id) ?? null : null;
       const text = k.text(f.messages);

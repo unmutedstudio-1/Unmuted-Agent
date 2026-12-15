@@ -43,12 +43,12 @@ export async function skipReason(s: SkipInput): Promise<{ reason: string; status
   return null;
 }
 
-/** Email-only check before any email: the address itself (any scope), or its domain (whole-founder rows). */
+/** Email-only check before any email: the address itself (any scope but LinkedIn-only), or its domain (whole-founder rows). */
 export async function emailBlocked(email: string | null): Promise<string | null> {
   const em = normEmail(email);
   if (!em) return "no email";
   const dom = emailDomain(em);
-  const ors = [`email.eq.${encodeURIComponent(em)}`, ...(dom ? [`and(scope.eq.all,domain.eq.${encodeURIComponent(dom)})`] : [])];
+  const ors = [`and(scope.neq.linkedin,email.eq.${encodeURIComponent(em)})`, ...(dom ? [`and(scope.eq.all,domain.eq.${encodeURIComponent(dom)})`] : [])];
   const hits = await selectRows("do_not_contact", `select=reason,scope&or=(${ors.join(",")})&limit=1`);
   return hits.length ? `on do_not_contact (${hits[0].reason}${hits[0].scope === "email" ? ", email only" : ""})` : null;
 }
