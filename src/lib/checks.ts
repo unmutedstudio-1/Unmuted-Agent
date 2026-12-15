@@ -61,7 +61,7 @@ export const EMAIL_SENDABLE = ["valid", "unverified"];
 
 export type CheckResult = { check: string; pass: boolean; detail: string; onFail: "rewrite" | "hold" | "skip_email" | "none" };
 
-const AI_WORDS = [
+export const AI_WORDS = [
   "game-changer", "game changer", "revolutioniz", "revolutionis", "excited to", "thrilled", "humbled",
   "here's the thing", "unpopular opinion", "hot take", "delve", "leverage", "unlock", "elevate", "seamless",
   "supercharge", "empower", "journey", "here's why", "here's what", "here's how", "let me explain",
@@ -103,12 +103,12 @@ export const SOURCE_TALK = new RegExp(
   String.raw`|\bon (?:the|our) (?:home ?page|landing page|pricing page)\b` +
   String.raw`|\bcurrently lists\b|\bpublished as of\b`, "m");
 // Spec section 2 wording rules: never describe Unmuted this way, never point at silence, no old terms.
-const OFFER_BANS = [
+export const OFFER_BANS = [
   "linkedin writer", "ghostwrit", "content plan", "free content plan", "newsletter", "linkedin posts",
   "bumping this", "just following up", "did you see my email", "plans start at", "lock price",
   "price for life", "quarterly commitment", "influensal",
 ];
-const AFTER_DEMO_DAY_BANS = [/\bdemo day\b/i, /\binvestors?\b/i, /\bround\b/i, /\bfundrais/i, /\braised?\b/i, /\braising\b/i, /\bvcs?\b/i];
+export const AFTER_DEMO_DAY_BANS = [/\bdemo day\b/i, /\binvestors?\b/i, /\bround\b/i, /\bfundrais/i, /\braised?\b/i, /\braising\b/i, /\bvcs?\b/i];
 
 const has = (text: string, phrase: string) => new RegExp(`(?<![a-z])${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(text);
 const words = (t: string) => (t.match(/\S+/g) ?? []).length;

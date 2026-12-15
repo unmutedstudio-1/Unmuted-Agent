@@ -1,4 +1,5 @@
 import { setFounderStatus, type StatusAction } from "@/lib/status";
+import { db } from "@/lib/supabase";
 
 // Telegram calls this when a button under an alert is tapped (spec 9.2 step 5).
 // Two locks: Telegram's secret header (set with setWebhook), and Abhinav's own chat id.
@@ -24,7 +25,20 @@ export async function POST(req: Request) {
   const update = (await req.json().catch(() => null)) as any;
   const owner = String(process.env.TELEGRAM_CHAT_ID ?? "");
   const q = update?.callback_query;
-  if (!q) return Response.json({ ok: true });   // plain messages: the idea inbox (13.2a) comes later
+  if (!q) {
+    // The idea inbox (13.2a): "idea: ..." from Abhinav's own chat goes to the top of the topic list.
+    const m = update?.message;
+    if (m && String(m.chat?.id) === owner && String(m.from?.id) === owner && typeof m.text === "string") {
+      const idea = m.text.match(/^\s*idea\s*[:\-]\s*([\s\S]{8,})$/i)?.[1]?.trim();
+      if (idea) {
+        await db().from("content_ideas").insert({ text: idea.slice(0, 2000), source: "telegram" });
+        await tg("sendMessage", { chat_id: owner, reply_to_message_id: m.message_id, text: "💡 Saved. It goes to the top of the list for the next posts." });
+      } else if (/^\s*idea\s*[:\-]?\s*$/i.test(m.text)) {
+        await tg("sendMessage", { chat_id: owner, reply_to_message_id: m.message_id, text: "Send it as: idea: your idea in a sentence or two." });
+      }
+    }
+    return Response.json({ ok: true });
+  }
   if (String(q.from?.id) !== owner || String(q.message?.chat?.id) !== owner) {
     await tg("answerCallbackQuery", { callback_query_id: q.id, text: "Not allowed." });
     return Response.json({ ok: true });

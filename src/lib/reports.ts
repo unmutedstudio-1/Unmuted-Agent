@@ -4,6 +4,8 @@
 import { addDays, todayIst } from "./dates";
 import { insertIgnore, selectRows } from "./supabase";
 import { warmupLine } from "./warmup";
+import { seedLine } from "./email-sender";
+import { topicTally } from "./content/write";
 
 const SECONDS: Record<string, number> = { li_request: 8, li_message: 12, x_follow: 5, x_dm: 10 };
 const STOPPED = "(held,replied,interested,call,pilot_paid,client,not_now,lost,do_not_contact,finished)";
@@ -37,6 +39,8 @@ export async function morningPing(today = todayIst()): Promise<{ text: string; w
   if (rechecks.length) lines.push(`Recheck today: ${rechecks.map((c) => `${c.first_name} (${c.company})`).join(", ")}`);
   const warm = await warmupLine(today).catch(() => null);
   if (warm) lines.push(warm);
+  const seed = await seedLine().catch(() => null);
+  if (seed) lines.push(seed);
   const weekend = [0, 6].includes(new Date(`${today}T00:00:00Z`).getUTCDay());
   return { text: lines.join("\n"), worthSending: !weekend || waiting.length > 0 || calls.length > 0 };
 }
@@ -141,6 +145,15 @@ export async function fridayReport(today = todayIst(), experimentLines: string[]
     const c4 = new Set(sent4.map((t) => t.founder_id)).size;
     const st4 = new Set(sent4.filter((t) => t.day === 1).map((t) => t.founder_id)).size;
     lines.push("", `Proposed targets from the last 4 weeks: ${Math.round(st4 / 4)} founders a week, replies ${pct(rep4, c4)} or better. Change them in Settings if they look right.`);
+  }
+
+  // Content (13.2a): what went out, and the topics that brought founders (not likes).
+  const posted = (await selectRows("content_posts", `select=platform,status&origin=eq.agent&is_test=eq.false&post_day=gte.${from}&post_day=lte.${today}`)) as any[];
+  if (posted.length) {
+    const n = (pl: string, st: string) => posted.filter((p) => p.platform === pl && p.status === st).length;
+    const tally = await topicTally(7).catch(() => []);
+    lines.push("", `Content: ${n("x", "posted")} X posts and ${n("linkedin", "posted")} LinkedIn posts went out, ${posted.filter((p) => p.status === "killed").length} killed, ${posted.filter((p) => p.status === "held").length} held by the self-check.`,
+      `Topics that brought founders: ${tally.length ? tally.slice(0, 3).map((t) => `${t.topic} (${t.founders})`).join(", ") : "none yet"}`);
   }
 
   lines.push("", `One change for next week: ${miss ? `${miss[0]} missed. ${miss[3]}` : "Nothing missed. Keep everything the same."}`);

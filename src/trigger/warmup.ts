@@ -9,6 +9,7 @@ import { todayIst } from "../lib/dates";
 import { Spend } from "../lib/spend";
 import { getSettings } from "../lib/supabase";
 import { checkPlacement, participants, perBoxForDay, planDay, sendEvent } from "../lib/warmup";
+import { seedCheck, sendWarmupSeeds } from "../lib/email-sender";
 
 export const warmupTask = schedules.task({
   id: "mailbox-warmup",
@@ -24,6 +25,14 @@ export const warmupTask = schedules.task({
     if (!perBox) return { skipped: `warm-up starts ${s.warmup_start}` };
 
     const { senders, recipients } = await participants();
+    // The outside seed test (10.5) while email is off: check yesterday's seeds, then send today's.
+    // Once email is on, the email sender runs the seed test instead, with auto-pause.
+    const emailOn = s.email_paused === false && s.pause_everything !== true;
+    const seed = emailOn ? null : {
+      checked: await seedCheck({ pause: false }).catch((e) => `error: ${(e as Error).message}`),
+      sent: await sendWarmupSeeds(senders).catch((e) => [`error: ${(e as Error).message}`]),
+    };
+    logger.log("Seed test", { seed });
     const plan = planDay(day, senders, recipients, perBox, Number(s.warmup_reply_share ?? 0.4));
     logger.log("Plan", { day, perBox, events: plan.map((e) => `${e.at.toISOString()} ${e.kind} ${e.from} -> ${e.to}`) });
 
@@ -44,6 +53,6 @@ export const warmupTask = schedules.task({
 
     await wait.for({ minutes: 20 });
     const placement = await checkPlacement(day);
-    return { day, perBox, planned: plan.length, sent: sentRows.filter((r) => !r.error).length, placement, costUsd: spend.total };
+    return { day, perBox, seed, planned: plan.length, sent: sentRows.filter((r) => !r.error).length, placement, costUsd: spend.total };
   },
 });

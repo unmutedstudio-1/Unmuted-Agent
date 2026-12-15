@@ -12,7 +12,7 @@ import Experiments from "./Experiments";
 
 const KEYS = ["email_paused", "email1_opener", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything",
   "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link", "mailbox_warmup_ramp", "warmup_paused",
-  "batch_picker_enabled", "batch_research_enabled"];
+  "batch_picker_enabled", "batch_research_enabled", "content_posting", "plan_pages_live"];
 
 function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
   return (
@@ -62,7 +62,11 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
             <Switch k="send_desk_paused" value={s.send_desk_paused !== false} invert title="Send Desk"
               help="While off, the desk shows the queue as a preview and logs nothing." />
             <Switch k="content_paused" value={s.content_paused !== false} invert title="Content engine"
-              help="Keep off until auto-posting is turned off in the current app (section 13)." />
+              help="Writes tomorrow's X and LinkedIn posts at 9 PM, about $0.10 a day. They show on Today for the veto window. Turn off auto-posting in the old app first." />
+            <Switch k="content_posting" value={s.content_posting === true} title="Posting"
+              help="Posts go out on schedule only while this and the content engine are on. Kill any post on Today before its time." />
+            <Switch k="plan_pages_live" value={s.plan_pages_live === true} title="Plan pages are live"
+              help="Turn on once unmutedstudio.com/plan works. Until then LinkedIn posts leave out the comment PLAN offer." />
             <Switch k="linkedin_notes_enabled" value={s.linkedin_notes_enabled === true} title="LinkedIn notes"
               help="Only with LinkedIn Premium. When on, the desk copies a note with each request." />
             <Switch k="batch_picker_enabled" value={s.batch_picker_enabled === true} title="Nightly batch picker"

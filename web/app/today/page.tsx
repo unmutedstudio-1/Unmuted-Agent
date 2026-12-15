@@ -5,6 +5,9 @@ import { loadToday } from "@/lib/today";
 import { Chevron, em } from "@/components/ui";
 import { Nav } from "@/components/Nav";
 import Replies from "./Replies";
+import Rechecks from "./Rechecks";
+import Posts from "./Posts";
+import { loadVeto } from "@/lib/content-posts";
 
 // Spec 7.8: the dashboard's home. Money, replies, calls, the Send Desk, warm founders, this week,
 // posts, and problems only when something is broken.
@@ -26,7 +29,7 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
 
 async function Body() {
   await requireOwner();
-  const t = await loadToday();
+  const [t, veto] = await Promise.all([loadToday(), loadVeto()]);
   const pct = Math.min(100, (t.money.now / Math.max(1, t.money.goal)) * 100);
   const date = new Date(`${t.today}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 
@@ -63,6 +66,9 @@ async function Body() {
 
       {/* 2. Reply now */}
       <Replies replies={t.desk.replies} />
+
+      {/* 8.8: Recheck today */}
+      <Rechecks items={t.rechecks} />
 
       {/* 3. Calls today */}
       <section className="mt-12">
@@ -129,7 +135,7 @@ async function Body() {
       {/* 7. Posts */}
       <section className="mt-12">
         <Eyebrow>Posts</Eyebrow>
-        <p className="mt-3 text-[0.95rem]">{t.posts}</p>
+        <Posts veto={veto} />
       </section>
 
       {/* Section 12: the latest Friday report */}

@@ -4,6 +4,7 @@ import { todayIst } from "../lib/dates";
 import { fridayReport, morningPing, saveReport } from "../lib/reports";
 import { learningLoop } from "../lib/experiments";
 import { alert } from "../lib/telegram";
+import { draftRechecks } from "../lib/rechecks";
 
 export const morningPingTask = schedules.task({
   id: "morning-ping",
@@ -11,6 +12,8 @@ export const morningPingTask = schedules.task({
   cron: { pattern: "30 9 * * *", timezone: "Asia/Kolkata" },
   run: async () => {
     const today = todayIst();
+    // Not-now rechecks due today get their check-back drafted first, for the Today page (8.8).
+    await draftRechecks(today).catch(() => undefined);
     const ping = await morningPing(today);
     if (!ping.worthSending) return { sent: false, reason: "weekend, nothing waiting" };
     return { sent: await alert({ kind: "morning", text: ping.text, dedupeKey: `morning:${today}` }) };

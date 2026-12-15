@@ -294,7 +294,8 @@ export async function processReply(i: ReplyInput): Promise<ReplyResult> {
   let status = STATUS[cls];
   if (AHEAD.includes(f.status)) status = f.status;
   const patch: Record<string, unknown> = { status, status_reason: `${LABEL[cls]} (${channelName(i.channel)})` };
-  if (status === "not_now") patch.recheck_date = recheck;
+  // Only a real "not right now" gets a recheck; "we do it ourselves" is left alone (Abhinav, Dec 16).
+  if (status === "not_now") patch.recheck_date = cls === "not_now" ? recheck : null;
   await updateRows("founders", `id=eq.${f.id}`, patch);
   if (cls === "stop") await addDoNotContact(f, !!i.isTest);
   await done({ classification: cls, suggested_answer: answer, status_set: status, ...(cls === "stop" ? { handled_by_abhinav: true } : {}) });
@@ -314,7 +315,7 @@ export async function processReply(i: ReplyInput): Promise<ReplyResult> {
       `${tag}${loud ? "🔥" : "💬"} ${who} replied on ${channelName(i.channel)}`,
       quote,
       plan,
-      `Looks like: ${LABEL[cls]}${status === "not_now" ? ` (recheck ${monthDay(recheck)})` : ""}`,
+      `Looks like: ${LABEL[cls]}${cls === "not_now" && status === "not_now" ? ` (recheck ${monthDay(recheck)})` : ""}`,
       "Suggested answer:",
       answer,
     ].join("\n");

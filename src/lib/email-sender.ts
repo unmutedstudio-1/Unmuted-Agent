@@ -418,8 +418,9 @@ export async function postmasterCheck(now = new Date()): Promise<string> {
 }
 
 /** Daily seed test (10.5): yesterday's seed emails are looked up in the seed inbox; one in spam
- *  pauses every mailbox. Needs SEED_ADDRESS and SEED_REFRESH_TOKEN (a read-only Gmail sign-in). */
-export async function seedCheck(): Promise<string> {
+ *  pauses every mailbox. Needs SEED_ADDRESS and SEED_REFRESH_TOKEN (a read-only Gmail sign-in).
+ *  During the December warm-up (pause: false) spam only alerts: email is off, so nothing is paused. */
+export async function seedCheck(opts: { pause: boolean } = { pause: true }): Promise<string> {
   const addr = process.env.SEED_ADDRESS, rt = process.env.SEED_REFRESH_TOKEN;
   if (!addr || !rt) return "seed inbox not connected";
   const boxes = await loadBoxes();
@@ -438,7 +439,9 @@ export async function seedCheck(): Promise<string> {
     }
     await updateRows("mailboxes", `address=eq.${encodeURIComponent(b.address)}`, { seed_status: where, seed_checked_at: new Date().toISOString() });
     notes.push(`${b.address}: ${where}`);
-    if (where === "spam") await autoPause(boxes, `the seed email from ${b.address} landed in spam`);
+    if (where === "spam" && opts.pause) await autoPause(boxes, `the seed email from ${b.address} landed in spam`);
+    else if (where === "spam") await alert({ kind: "problem", dedupeKey: `seedspam:${b.address}:${todayIst()}`,
+      text: `⚠️ Seed test: the email from ${b.address} landed in spam at ${addr}.\nEmail is off during warm-up, so nothing is paused. Keep warming up; from January 4 this pauses all email.` });
     else if (where === "missing") await alert({ kind: "problem", dedupeKey: `seedmissing:${b.address}:${todayIst()}`, text: `⚠️ The seed email from ${b.address} never arrived in the seed inbox. Worth a look.` });
   }
   return notes.join("; ") || "no seed sent yet";
@@ -446,22 +449,56 @@ export async function seedCheck(): Promise<string> {
 
 /** Today's seed emails: one per mailbox that sends cold email today, a copy of its first email 1. */
 export async function sendSeeds(planned: Planned[]): Promise<string[]> {
-  const addr = process.env.SEED_ADDRESS;
-  if (!addr) return [];
+  if (!process.env.SEED_ADDRESS) return [];
   const done: string[] = [];
   for (const box of [...new Set(planned.filter((p) => p.kind === "email_1").map((p) => p.mailbox))]) {
     const p = planned.find((x) => x.mailbox === box && x.kind === "email_1")!;
-    try {
-      const token = await workspaceToken(box);
-      const raw = buildRaw({ fromName: p.fromName, from: box, to: addr, subject: p.subject, body: p.body });
-      const sent = await gmailApi(token, "messages/send", { method: "POST", body: { raw: Buffer.from(raw).toString("base64url") } });
-      const meta = await gmailApi(token, `messages/${sent.id}?format=metadata&metadataHeaders=Message-ID`);
-      const rfcId = (meta.payload?.headers ?? []).find((h: any) => String(h.name).toLowerCase() === "message-id")?.value ?? null;
-      await insertRows("email_log", { mailbox: box, to_address: addr, kind: "seed", subject: p.subject, gmail_id: sent.id, thread_id: sent.threadId, rfc_message_id: rfcId });
-      done.push(box);
-    } catch (e) {
-      await insertRows("email_log", { mailbox: box, to_address: addr, kind: "seed", subject: p.subject, error: (e as Error).message.slice(0, 500) });
-    }
+    if (await sendSeedEmail(box, p.fromName, p.subject, p.body)) done.push(box);
   }
   return done;
+}
+
+/** One seed email, to the seed inbox only, logged so the next seedCheck can find it. */
+async function sendSeedEmail(box: string, fromName: string, subject: string, body: string): Promise<boolean> {
+  const addr = process.env.SEED_ADDRESS!;
+  try {
+    const token = await workspaceToken(box);
+    const raw = buildRaw({ fromName, from: box, to: addr, subject, body });
+    const sent = await gmailApi(token, "messages/send", { method: "POST", body: { raw: Buffer.from(raw).toString("base64url") } });
+    const meta = await gmailApi(token, `messages/${sent.id}?format=metadata&metadataHeaders=Message-ID`);
+    const rfcId = (meta.payload?.headers ?? []).find((h: any) => String(h.name).toLowerCase() === "message-id")?.value ?? null;
+    await insertRows("email_log", { mailbox: box, to_address: addr, kind: "seed", subject, gmail_id: sent.id, thread_id: sent.threadId, rfc_message_id: rfcId });
+    return true;
+  } catch (e) {
+    await insertRows("email_log", { mailbox: box, to_address: addr, kind: "seed", subject, error: (e as Error).message.slice(0, 500) });
+    return false;
+  }
+}
+
+/** Warm-up seeds (Abhinav, Dec 16): while email is off, each warm-up mailbox sends the seed inbox one
+ *  copy of a real written email 1, so inbox or spam outside our own Workspace is known before Jan 4.
+ *  It goes to the seed inbox only, never to the founder it was written for. */
+export async function sendWarmupSeeds(senders: string[]): Promise<string[]> {
+  if (!process.env.SEED_ADDRESS) return [];
+  const pool = ((await selectRows("founders", "select=messages&messages->email_1=not.is.null&limit=50")) as any[])
+    .map((f) => f.messages?.email_1).filter((e) => e?.subject && e?.body);
+  if (!pool.length) return [];
+  const boxes = await loadBoxes();
+  const done: string[] = [];
+  for (const [k, box] of senders.entries()) {
+    const e = pool[(k + new Date().getUTCDate()) % pool.length];
+    const fromName = boxes.find((b) => b.address === box)?.from_name ?? "Abhinav";
+    if (await sendSeedEmail(box, fromName, e.subject, e.body)) done.push(box);
+  }
+  return done;
+}
+
+/** The seed test's line for the morning ping: each mailbox's latest result from the last 36 hours. */
+export async function seedLine(): Promise<string | null> {
+  if (!process.env.SEED_ADDRESS) return null;
+  const rows = (await selectRows("mailboxes", "select=address,seed_status,seed_checked_at&order=address")) as any[];
+  const recent = rows.filter((b) => b.seed_checked_at && Date.now() - Date.parse(b.seed_checked_at) < 36 * 3600_000);
+  if (!recent.length) return "Seed test (outside Gmail): no result yet";
+  const spam = recent.some((b) => b.seed_status === "spam");
+  return `${spam ? "⚠️ " : ""}Seed test (outside Gmail): ${recent.map((b) => `${b.address} ${b.seed_status}`).join(", ")}`;
 }

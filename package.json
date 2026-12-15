@@ -12,7 +12,12 @@
     "fake-replies": "node --env-file=.env --import tsx scripts/dev/fake-replies.ts",
     "email-test": "node --env-file=.env --import tsx scripts/dev/email-test.ts",
     "google-signin": "node --env-file=.env --import tsx scripts/google-signin.ts",
-    "google-key": "node --env-file=.env --import tsx scripts/google-service-account.ts"
+    "google-key": "node --env-file=.env --import tsx scripts/google-service-account.ts",
+    "import:content": "node --env-file=.env --import tsx scripts/import-content.ts",
+    "build:content": "node --import tsx scripts/build-content-assets.ts",
+    "connect:linkedin": "node --env-file=.env --import tsx scripts/connect-social.ts",
+    "connect:x": "node --env-file=.env --import tsx scripts/connect-social.ts --x",
+    "write:content": "node --env-file=.env --import tsx scripts/dev/write-content.ts"
   },
   "dependencies": {
     "@trigger.dev/sdk": "4.9.7"

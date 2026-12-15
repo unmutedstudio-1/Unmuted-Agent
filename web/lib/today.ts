@@ -8,6 +8,7 @@ import { SECONDS, SIGNAL_LABEL, type Desk } from "./types";
 
 export type WarmItem = { who: string; company: string | null; what: string; at: string; planUrl: string | null; test: boolean };
 export type Problem = { title: string; fix: string };
+export type RecheckItem = { id: string; slug: string; name: string; company: string; channel: string | null; saidOn: string | null; theirWords: string | null; planOpens: number; draft: string | null; openUrl: string; test: boolean };
 export type Today = {
   today: string;
   money: { now: number; goal: number; clients: number; pilotsMonth: number; pilotPrice: number; clientMonthly: number };
@@ -19,6 +20,7 @@ export type Today = {
   week: { label: string; value: string; target: string | null; ok: boolean | null }[];
   posts: string;
   problems: Problem[];
+  rechecks: RecheckItem[];
   report: { weekEnd: string; text: string } | null;
   doneForToday: boolean;
 };
@@ -127,10 +129,28 @@ export async function loadToday(): Promise<Today> {
   const lastBeat = (beat ?? [])[0]?.ran_at as string | undefined;
   if (lastBeat && Date.now() - Date.parse(lastBeat) > 30 * 3600000) problems.push({ title: "The nightly heartbeat hasn't run for over a day", fix: "Check the Trigger.dev dashboard for failed runs." });
 
+  // Recheck today (8.8): "not now" founders whose recheck date has come, with the drafted check-back.
+  const { data: due } = await sb.from("founders").select("id,slug,first_name,last_name,company,recheck_draft")
+    .eq("status", "not_now").lte("recheck_date", today).order("recheck_date").limit(20);
+  const rechecks: RecheckItem[] = [];
+  for (const f of (due ?? []) as any[]) {
+    const { data: rr } = await sb.from("replies").select("channel,text,received_at,thread_url").eq("founder_id", f.id).eq("kind", "reply")
+      .order("received_at", { ascending: false }).limit(1);
+    const r = (rr ?? [])[0] as any;
+    const { data: ev } = await sb.from("plan_events").select("session").eq("founder_id", f.id).eq("owner", false).eq("kind", "open");
+    const ch = r?.channel ?? null;
+    const openUrl = r?.thread_url || (ch === "linkedin" ? "https://www.linkedin.com/messaging/" : ch === "x" ? "https://x.com/messages" : "https://mail.google.com/");
+    const words = r?.text ? String(r.text).replace(/\s+/g, " ").trim() : null;
+    rechecks.push({ id: f.id, slug: f.slug, name: [f.first_name, f.last_name].filter(Boolean).join(" "), company: f.company, channel: ch,
+      saidOn: r?.received_at ? new Date(r.received_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "Asia/Kolkata" }) : null,
+      theirWords: words ? (words.length > 180 ? `${words.slice(0, 177)}...` : words) : null,
+      planOpens: new Set(((ev ?? []) as any[]).map((e) => e.session)).size, draft: f.recheck_draft ?? null, openUrl, test: String(f.slug ?? "").startsWith("zz-test-") });
+  }
+
   // The latest Friday report (section 12).
   const { data: rep } = await sb.from("weekly_reports").select("week_end,text").order("week_end", { ascending: false }).limit(1);
   const report = (rep ?? [])[0] ? { weekEnd: rep![0].week_end as string, text: rep![0].text as string } : null;
 
-  const doneForToday = desk.replies.length === 0 && deskCount === 0;
-  return { today, money, desk, deskCount, deskMinutes, calls, warm, week, posts, problems, report, doneForToday };
+  const doneForToday = desk.replies.length === 0 && deskCount === 0 && rechecks.length === 0;
+  return { today, money, desk, deskCount, deskMinutes, calls, warm, week, posts, problems, rechecks, report, doneForToday };
 }
