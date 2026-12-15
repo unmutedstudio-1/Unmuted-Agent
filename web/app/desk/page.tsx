@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { requireOwner } from "@/lib/auth";
 import { loadDesk } from "@/lib/queue";
-import { Nav } from "@/components/ui";
+import { Nav } from "@/components/Nav";
 import Desk from "./Desk";
 
 async function Body() {

@@ -78,3 +78,7 @@ body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index
 .up-rise { animation:up-rise 1s var(--ease) both; }
 @keyframes up-rise { from { opacity:0; transform:translateY(14px); filter:blur(6px); } to { opacity:1; transform:none; filter:none; } }
 @media (prefers-reduced-motion: reduce) { .up-rise { animation:none; } }
+
+/* Left menu on a computer: keep page content clear of it. */
+@media (min-width: 1024px) { body:has(.up-side) { padding-left: 224px; } }
+.up-menu > summary::-webkit-details-marker { display:none; }

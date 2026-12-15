@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
 import { loadToday } from "@/lib/today";
-import { Nav, Chevron, em } from "@/components/ui";
+import { Chevron, em } from "@/components/ui";
+import { Nav } from "@/components/Nav";
 import Replies from "./Replies";
 
 // Spec 7.8: the dashboard's home. Money, replies, calls, the Send Desk, warm founders, this week,
