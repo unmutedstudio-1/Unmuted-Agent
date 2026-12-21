@@ -10,7 +10,7 @@ b3: Unmuted turns that hour into short videos and short posts so the investors, 
 b4: Short form only: no long form, no podcasts, no newsletter.
 b5: Unmuted 90 is $4,000 a month for 90 days, then month to month.
 b6: It starts with a $1,000 two-week pilot. If the founder wouldn't post what Unmuted makes, they get the $1,000 back. If they stay, it's credited to month one.
-b7: A recording kit ships to the founder.
-b8: Unmuted takes 3 to 4 new founders a month. Pilots start on Mondays.
+b7: Founders record on their own phone or laptop, directed live on a video call. Nothing to ship, no studio.
+b8: A pilot can start any day: the two weeks begin with the onboarding call the founder books right after paying.
 b10: Abhinav Singh (@abhinavops) is the founder of Unmuted. He works from Noida, India.
 b11: For any founder who asks, Unmuted maps out what their company could be known for, with their first video ideas and posts, on a private page.

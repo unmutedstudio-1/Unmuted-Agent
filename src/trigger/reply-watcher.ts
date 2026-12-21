@@ -12,6 +12,8 @@ import { processDeskReplies } from "../lib/replies";
 import { planOpens } from "../lib/plan-opens";
 import { applySignals } from "../lib/signals";
 import { flushHeld } from "../lib/telegram";
+import { catchUpPosts } from "../lib/content/poster";
+import { pollPilotReplies, runPilotEmails } from "../lib/pilot-emails";
 
 export const replyWatcher = schedules.task({
   id: "reply-watcher",
@@ -27,7 +29,12 @@ export const replyWatcher = schedules.task({
     const plan = await planOpens();
     // Every new signal: next action to today, or front of the next batch; scores; warm inbound DMs.
     const signals = await applySignals();
+    // Posts the daily poster missed, for example after a crash.
+    const posts = await catchUpPosts().catch((e) => `error: ${(e as Error).message}`);
+    // Paying founders: their replies first, then any email that is due.
+    const pilotReplies = await pollPilotReplies().catch((e) => `error: ${(e as Error).message}`);
+    const pilotMail = await runPilotEmails().catch((e) => `error: ${(e as Error).message}`);
     const flushed = await flushHeld();
-    return { gmail, autoPaused: paused, deskReplies: desk, planOpens: plan, signals, alertsFlushed: flushed };
+    return { gmail, autoPaused: paused, deskReplies: desk, planOpens: plan, signals, posts, pilotReplies, pilotMail, alertsFlushed: flushed };
   },
 });

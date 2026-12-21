@@ -7,7 +7,7 @@ import { Spend } from "../spend";
 import { getSettings, insertRows, selectRows, updateRows } from "../supabase";
 import { addDays, weekday, type Ymd } from "../dates";
 import { BUSINESS_FACTS_FILE } from "./assets.generated";
-import { CHECKER, LI_MAGNET_JOB, LI_WRITER, PICKER, REWRITER, X_WRITER } from "./prompts";
+import { CHECKER, LI_MAGNET_JOB, LI_WRITER, PICKER, REPEATS, REWRITER, X_WRITER } from "./prompts";
 import { codeCheck, type Platform } from "./rules";
 
 type Kind = "how_to" | "opinion" | "list" | "client_lesson" | "lead_magnet" | "other";
@@ -52,6 +52,10 @@ async function material(test: boolean) {
   const recent = ((await selectRows("content_posts",
     "select=text,platform&status=in.(posted,scheduled)&order=created_at.desc&limit=80")) as any[])
     .map((p) => `${p.platform}: ${String(p.text ?? "").split("\n").find((l: string) => l.trim()) ?? ""}`).slice(0, 60);
+  const since = encodeURIComponent(new Date(Date.now() - 14 * 86400_000).toISOString());
+  const used = ((await selectRows("content_posts",
+    `select=topic,text&origin=eq.agent&is_test=eq.false&status=in.(posted,scheduled)&created_at=gte.${since}&order=created_at.desc&limit=90`)) as any[])
+    .map((p) => `${p.topic ?? "?"} | ${String(p.text ?? "").split("\n").find((l: string) => l.trim()) ?? ""}`);
   const tally = await topicTally().catch(() => []);
   const sources: Src[] = [
     ...kh.map((k) => ({ id: `k${k.id}`, text: `${k.origin === "research" ? "" : "[Abhinav's own] "}${k.text}${k.quote ? ` (source says: "${k.quote}")` : ""}` })),
@@ -64,10 +68,11 @@ async function material(test: boolean) {
     block("IDEAS", ideas.map((i) => `i${i.id}: ${i.text}`)),
     block("KNOW-HOW", kh.map((k) => `k${k.id}: ${k.origin === "research" ? "" : "[Abhinav's own] "}${k.text}`)),
     block("BUSINESS FACTS", businessFacts().map((b) => `${b.id}: ${b.text}`)),
+    block("USED UP (topic | first line of every post in the last 14 days)", used),
     block("RECENT HOOKS", recent),
     block("TOPICS THAT BROUGHT FOUNDERS (last 4 weeks)", tally.map((t) => `${t.topic}: ${t.founders} founder${t.founders === 1 ? "" : "s"}`)),
   ].join("\n\n");
-  return { kh, ideas, sources, context, ownStory, test };
+  return { kh, ideas, sources, context, ownStory, test, used };
 }
 
 const sourceText = (ids: string[], all: Src[]) => ids.map((id) => all.find((s) => s.id === id)?.text ?? "").join("\n");
@@ -104,13 +109,23 @@ async function check(spend: Spend, model: string, drafts: Draft[], all: Src[], m
   }
 }
 
+/** Flags drafts that retell a post from the last 14 days, or each other, in different words. */
+async function checkRepeats(spend: Spend, model: string, drafts: Draft[], used: string[]): Promise<void> {
+  if (!drafts.length) return;
+  const r = await chatJson<{ repeats: { n: number; of: string }[] }>(spend, model, REPEATS,
+    `ALREADY POSTED:\n${used.join("\n") || "(none)"}\n\nDRAFTS:\n${drafts.map((d) => `DRAFT ${d.n} (${d.topic})\n${d.body}`).join("\n\n---\n\n")}`,
+    { maxTokens: 800, label: "content-repeats" }).catch(() => null);
+  for (const x of r?.repeats ?? []) drafts.find((d) => d.n === Number(x.n))?.problems.push(
+    `repeats a recent post (${clean(x.of).slice(0, 100)}): write about a completely different situation and lesson, not a reworded version`);
+}
+
 /** One rewrite of a failing draft (strong model), then checked again. */
 async function rewriteOnce(spend: Spend, s: Record<string, unknown>, d: Draft, all: Src[], magnetOffer: boolean): Promise<Draft> {
-  const r = await chatJson<{ body: string }>(spend, String(s.model_write), REWRITER,
-    `PLATFORM: ${d.platform}\nPROBLEMS:\n${d.problems.map((p) => `- ${p}`).join("\n")}\n\nSOURCES:\n${withFacts(d.sources).map((id) => `${id}: ${all.find((x) => x.id === id)?.text ?? ""}`).join("\n") || "(none)"}\n\nPOST:\n${d.body}`,
+  const r = await chatJson<{ body: string; topic?: string }>(spend, String(s.model_write), REWRITER,
+    `PLATFORM: ${d.platform}\nPROBLEMS:\n${d.problems.map((p) => `- ${p}`).join("\n")}\n\nSOURCES:\n${withFacts(d.sources).map((id) => `${id}: ${all.find((x) => x.id === id)?.text ?? ""}`).join("\n") || "(none)"}\n\nPOST:\n${d.body}\n\nIn the JSON also return "topic": a few words on what the new version is about.`,
     { maxTokens: 1200, label: "content-rewrite" }).catch(() => null);
   const body = clean(r?.body ?? d.body);
-  const fixed: Draft = { ...d, body: d.platform === "x" ? lowerX(body) : body, problems: [], rewritten: true };
+  const fixed: Draft = { ...d, topic: clean(r?.topic ?? "").slice(0, 120) || d.topic, body: d.platform === "x" ? lowerX(body) : body, problems: [], rewritten: true };
   await check(spend, String(s.model_judge ?? s.model_research), [fixed], all, magnetOffer);
   return fixed;
 }
@@ -135,6 +150,7 @@ export async function writeDay(day: Ymd, opts: { test?: boolean } = {}): Promise
   const xr = await chatJson<{ posts: any[] }>(spend, String(s.model_write), X_WRITER, `DATE: ${day}\n${job}\n\n${m.context}`, { maxTokens: 5000, label: "content-x" });
   const drafts = (xr?.posts ?? []).slice(0, 12).map((p, k) => toDraft(p, k + 1, "x")).filter((d) => d.body);
   await check(spend, judge, drafts, m.sources, false);
+  await checkRepeats(spend, judge, drafts, m.used);
   const passing = drafts.filter((d) => !d.problems.length);
   summary.drafts = drafts.map((d) => ({ n: d.n, kind: d.kind, problems: d.problems }));
   if (passing.length) {
@@ -182,6 +198,7 @@ export async function writeDay(day: Ymd, opts: { test?: boolean } = {}): Promise
     let li = toDraft(lr.post, 1, "linkedin");
     if (!magnet && li.kind === "lead_magnet") li.kind = "other";
     await check(spend, judge, [li], m.sources, magnet);
+    await checkRepeats(spend, judge, [li], m.used);
     if (li.problems.length) li = await rewriteOnce(spend, s, li, m.sources, magnet);
     const ok = !li.problems.length;
     rows.push(row(li, day, "li", slots.li.at, ok ? "scheduled" : "held",

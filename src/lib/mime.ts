@@ -7,6 +7,8 @@ export type OutEmail = {
   fromName: string;
   from: string;
   to: string;
+  cc?: string | null;
+  unsubscribe?: boolean;    // false for customer emails (pilots); every other email carries the header
   subject: string;
   body: string;
   messageId?: string;       // ours; Gmail may replace it, so the sender reads back the real one
@@ -60,12 +62,13 @@ export function buildRaw(m: OutEmail): string {
   const headers = [
     `From: ${encodeWord(m.fromName)} <${m.from}>`,
     `To: <${m.to}>`,
+    ...(m.cc ? [`Cc: <${m.cc}>`] : []),
     `Subject: ${encodeWord(m.subject)}`,
     `Date: ${(m.date ?? new Date()).toUTCString().replace("GMT", "+0000")}`,
     `Message-ID: ${m.messageId ?? newMessageId(m.from)}`,
     ...(m.inReplyTo ? [`In-Reply-To: ${m.inReplyTo}`] : []),
     ...(m.references?.length ? [`References: ${m.references.join(" ")}`] : []),
-    `List-Unsubscribe: <mailto:${m.from}?subject=unsubscribe>`,
+    ...(m.unsubscribe === false ? [] : [`List-Unsubscribe: <mailto:${m.from}?subject=unsubscribe>`]),
     "MIME-Version: 1.0",
     'Content-Type: text/plain; charset="UTF-8"',
     `Content-Transfer-Encoding: ${plain ? "7bit" : "quoted-printable"}`,

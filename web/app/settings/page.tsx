@@ -12,7 +12,7 @@ import Experiments from "./Experiments";
 
 const KEYS = ["email_paused", "email1_opener", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything",
   "cap_linkedin_requests", "cap_x_follows", "cap_x_dms", "pilot_price_usd", "stripe_payment_link", "booking_link", "mailbox_warmup_ramp", "warmup_paused",
-  "batch_picker_enabled", "batch_research_enabled", "content_posting", "plan_pages_live"];
+  "batch_picker_enabled", "batch_research_enabled", "content_posting", "plan_pages_live", "pilot_emails_on", "stay_payment_link"];
 
 function Eyebrow({ n, children }: { n: string; children: React.ReactNode }) {
   return (
@@ -67,6 +67,8 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
               help="Posts go out on schedule only while this and the content engine are on. Kill any post on Today before its time." />
             <Switch k="plan_pages_live" value={s.plan_pages_live === true} title="Plan pages are live"
               help="Turn on once unmutedstudio.com/plan works. Until then LinkedIn posts leave out the comment PLAN offer." />
+            <Switch k="pilot_emails_on" value={s.pilot_emails_on === true} title="Pilot emails"
+              help="Emails to founders who paid: welcome, reminders, their two weeks. Turn on once the new pilot pages are on unmutedstudio.com, because the emails link to them." />
             <Switch k="linkedin_notes_enabled" value={s.linkedin_notes_enabled === true} title="LinkedIn notes"
               help="Only with LinkedIn Premium. When on, the desk copies a note with each request." />
             <Switch k="batch_picker_enabled" value={s.batch_picker_enabled === true} title="Nightly batch picker"
@@ -110,6 +112,10 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
             <label className="block sm:col-span-2">
               <span className="up-mute text-[0.85rem]">Cal.com booking link</span>
               <input name="booking_link" type="url" placeholder="https://cal.com/..." defaultValue={s.booking_link ?? ""} className="up-input mt-1.5" />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="up-mute text-[0.85rem]">Month one payment link ($3,000, for founders who stay after the pilot)</span>
+              <input name="stay_payment_link" type="url" placeholder="https://buy.stripe.com/..." defaultValue={s.stay_payment_link ?? ""} className="up-input mt-1.5" />
             </label>
           </div>
           <button className="up-btn up-btn-light mt-8 px-6 py-3.5">Save <Chevron /></button>

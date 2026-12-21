@@ -2,18 +2,19 @@
 // - content-writer, 21:00 IST: writes the next day's posts, which then show on Today for the veto window.
 //   Off while "Content engine" is paused. About $0.10 a day of writing, capped at content_daily_cap_usd.
 // - content-poster, 12:00 IST: sleeps until each of today's slots and posts it, unless Abhinav killed it.
+//   If it crashes, the hourly reply-watcher sends or closes what it missed (lib/content/poster.ts).
 //   Off unless "Content engine" is on AND "Posting" is on (Abhinav, Dec 16: posting waits for his go).
 // Sleeping isn't billed, so both together are about 60 short runs a month: well under $0.50.
 import { logger, schedules, wait } from "@trigger.dev/sdk";
 import { addDays, todayIst } from "../lib/dates";
-import { getSettings, selectRows, updateRows } from "../lib/supabase";
+import { getSettings, selectRows } from "../lib/supabase";
 import { alert } from "../lib/telegram";
 import { writeDay } from "../lib/content/write";
 import { refillKnowhow } from "../lib/content/knowhow";
-import { linkedInDaysLeft, postToLinkedIn, postToX, postUrl } from "../lib/content/post";
+import { linkedInDaysLeft } from "../lib/content/post";
+import { postingOn, sendPost } from "../lib/content/poster";
 
 const writingOn = (s: Record<string, unknown>) => s.pause_everything !== true && s.content_paused === false;
-const postingOn = (s: Record<string, unknown>) => writingOn(s) && s.content_posting === true;
 
 export const contentWriterTask = schedules.task({
   id: "content-writer",
@@ -60,19 +61,8 @@ export const contentPosterTask = schedules.task({
       // Look again right before posting: Abhinav may have killed it, or turned posting off.
       const now = await getSettings();
       if (!postingOn(now)) return { stopped: "posting was turned off during the day", posted: done };
-      const row = ((await selectRows("content_posts", `select=id,platform,text,status&id=eq.${p.id}`)) as any[])[0];
-      if (!row || row.status !== "scheduled") continue;
-      await updateRows("content_posts", `id=eq.${p.id}`, { attempts: 1 });
-      try {
-        const id = row.platform === "x" ? await postToX(row.text) : await postToLinkedIn(row.text);
-        await updateRows("content_posts", `id=eq.${p.id}&status=eq.scheduled`, { status: "posted", external_post_id: id, posted_at: new Date().toISOString() });
-        done.push(postUrl(row.platform, id));
-      } catch (e) {
-        const msg = (e as Error).message.slice(0, 300);
-        await updateRows("content_posts", `id=eq.${p.id}`, { status: "failed", post_error: msg });
-        await alert({ kind: "problem", dedupeKey: `post-failed:${p.id}`,
-          text: `⚠️ A ${row.platform === "x" ? "X" : "LinkedIn"} post didn't go out.\n${msg}` });
-      }
+      const url = await sendPost(p.id);
+      if (url) done.push(url);
     }
     return { day, posted: done };
   },

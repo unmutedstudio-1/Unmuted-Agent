@@ -24,5 +24,10 @@ export async function POST(req: Request) {
       sent++;
     }
   }
-  return Response.json({ sent });
+  // Start the pilot emails now. Without the key, or if this fails, the hourly check sends them.
+  const key = process.env.TRIGGER_SECRET_KEY;
+  const mail = key ? await fetch("https://api.trigger.dev/api/v1/tasks/pilot-mail/trigger", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ payload: {} }),
+  }).then((r) => r.ok, () => false) : false;
+  return Response.json({ sent, mail });
 }

@@ -102,6 +102,13 @@ async function writeReply(spend: Spend, model: string, original: string): Promis
   return `${FALLBACK_REPLY[Math.floor(Math.random() * FALLBACK_REPLY.length)]}\n\nAbhinav`;
 }
 
+/** The thread an email belongs to in `token`'s own mailbox. Gmail thread ids differ per mailbox, so the
+ *  sender's thread id never works for the person replying. Null when it hasn't arrived. */
+async function threadInMailbox(token: string, rfcMessageId: string): Promise<string | null> {
+  const q = encodeURIComponent(`rfc822msgid:${rfcMessageId.replace(/[<>]/g, "")}`);
+  return (await gmailApi(token, `messages?includeSpamTrash=true&q=${q}`)).messages?.[0]?.threadId ?? null;
+}
+
 /** Sends one planned event and logs it. Replies go in the same thread with the right headers. */
 export async function sendEvent(day: Ymd, e: WarmupEvent, parent: { id: number; subject: string; body: string; thread_id: string; rfc_message_id: string } | null, spend: Spend, model: string): Promise<any> {
   const { recipients } = await participants();
@@ -114,7 +121,9 @@ export async function sendEvent(day: Ymd, e: WarmupEvent, parent: { id: number; 
     const token = await workspaceToken(e.from, READ_SEND);
     const raw = buildRaw({ fromName: "Abhinav", from: e.from, to: e.to, subject: msg.subject, body: msg.body,
       inReplyTo: parent?.rfc_message_id, references: parent?.rfc_message_id ? [parent.rfc_message_id] : undefined });
-    const sent = await gmailApi(token, "messages/send", { method: "POST", body: { raw: Buffer.from(raw).toString("base64url"), ...(parent?.thread_id ? { threadId: parent.thread_id } : {}) } });
+    // No thread found: the reply headers alone still thread it for the person receiving it.
+    const threadId = parent?.rfc_message_id ? await threadInMailbox(token, parent.rfc_message_id) : null;
+    const sent = await gmailApi(token, "messages/send", { method: "POST", body: { raw: Buffer.from(raw).toString("base64url"), ...(threadId ? { threadId } : {}) } });
     const meta = await gmailApi(token, `messages/${sent.id}?format=metadata&metadataHeaders=Message-ID`);
     Object.assign(row, { gmail_id: sent.id, thread_id: sent.threadId, sent_at: new Date().toISOString(),
       rfc_message_id: (meta.payload?.headers ?? []).find((h: any) => String(h.name).toLowerCase() === "message-id")?.value ?? null });

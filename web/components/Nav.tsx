@@ -6,24 +6,26 @@ import ModeToggle from "./ModeToggle";
 import { Wordmark } from "./ui";
 
 // The dashboard menu: down the left on a computer, a top bar with a menu on a phone.
-export type NavKey = "today" | "desk" | "contacted" | "replies" | "review" | "settings";
+export type NavKey = "today" | "desk" | "contacted" | "replies" | "review" | "pilots" | "settings";
 const ITEMS: { key: NavKey; href: string; label: string }[] = [
   { key: "today", href: "/today", label: "Today" },
   { key: "desk", href: "/desk", label: "Send Desk" },
   { key: "contacted", href: "/contacted", label: "Contacted" },
   { key: "replies", href: "/replies", label: "Replies" },
   { key: "review", href: "/review", label: "Review" },
+  { key: "pilots", href: "/pilots", label: "Pilots" },
   { key: "settings", href: "/settings", label: "Settings" },
 ];
 
 const counts = cache(async (): Promise<Partial<Record<NavKey, number>>> => {
   await io();
   const sb = db();
-  const [{ count: replies }, { count: held }] = await Promise.all([
+  const [{ count: replies }, { count: held }, { count: drafts }] = await Promise.all([
     sb.from("replies").select("id", { count: "exact", head: true }).eq("kind", "reply").eq("handled_by_abhinav", false).not("founder_id", "is", null),
     sb.from("founders").select("id", { count: "exact", head: true }).eq("status", "held"),
+    sb.from("pilot_emails").select("id", { count: "exact", head: true }).eq("status", "draft"),
   ]);
-  return { replies: replies ?? 0, review: held ?? 0 };
+  return { replies: replies ?? 0, review: held ?? 0, pilots: drafts ?? 0 };
 });
 
 async function Badge({ k }: { k: NavKey }) {
@@ -38,7 +40,7 @@ function Items({ active }: { active: NavKey }) {
         <Link key={i.key} href={i.href} className="flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-[0.92rem] transition-colors"
           style={{ color: active === i.key ? "var(--fg)" : "var(--mute)", background: active === i.key ? "var(--ghost)" : "transparent" }}>
           {i.label}
-          {(i.key === "replies" || i.key === "review") && <Suspense fallback={null}><Badge k={i.key} /></Suspense>}
+          {(i.key === "replies" || i.key === "review" || i.key === "pilots") && <Suspense fallback={null}><Badge k={i.key} /></Suspense>}
         </Link>
       ))}
     </>

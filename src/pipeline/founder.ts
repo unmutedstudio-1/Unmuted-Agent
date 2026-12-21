@@ -5,7 +5,7 @@
 
 import { chatJson } from "../lib/llm";
 import { codeChecks, skipReason, emailBlocked, EMAIL_SENDABLE, type CheckResult, type Written } from "../lib/checks";
-import { emailDates, nextBatchStart, pilotMonday, pilotTimeline, todayIst, workingDay } from "../lib/dates";
+import { emailDates, nextBatchStart, todayIst, workingDay } from "../lib/dates";
 import { buildMessages, type Group } from "../lib/messages";
 import { normLinkedin, normXHandle } from "../lib/normalize";
 import { Spend, SpendCapReached } from "../lib/spend";
@@ -302,10 +302,6 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
       : "";
     const start = batchDay && batchDay > todayIst() ? batchDay : nextBatchStart(todayIst(), window);
     const [e1, e2, e3] = emailDates(start);
-    const pilots = await selectRows("pilots", "select=start_monday&refunded=eq.false");
-    const booked: Record<string, number> = {};
-    for (const p of pilots) booked[String(p.start_monday)] = (booked[String(p.start_monday)] ?? 0) + 1;
-    const monday = pilotMonday(e3, booked, Number(settings.max_new_pilots_per_week ?? 2));
     const dates = { li_request: start, email_1: e1, li_message: workingDay(start, 3), email_2: e2, x_dm: workingDay(start, 6), email_3: e3 };
 
     const writeModel = String(settings.model_write);
@@ -346,7 +342,7 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
 
     const messagesOf = (w: Written) => buildMessages({
       group, firstName, company: yc.name, slug: row.slug, emailLine: w.email_line, where: w.where, emailQuote: quoteOk(w),
-      xDmTopic: xTopic?.topic ?? null, pilotPriceUsd: Number(settings.pilot_price_usd ?? 1000), pilotMonday: monday, dates,
+      xDmTopic: xTopic?.topic ?? null, pilotPriceUsd: Number(settings.pilot_price_usd ?? 1000), dates,
       hasX, emailValid: EMAIL_SENDABLE.includes(email.status),
     });
     const codeOf = (w: Written, messages: ReturnType<typeof messagesOf>) => codeChecks({
@@ -446,9 +442,7 @@ export async function runFounder(founderId: string, runId: string, opts: RunOpti
     const plan = {
       header: group === "w27" ? `${firstName}, what you'd be known for by Demo Day` : `${firstName}, what you'd be known for over the next 90 days`,
       known_for: written.known_for,
-      timeline: pilotTimeline(monday),
-      pilot_monday: monday,
-      offer: { pilot_usd: Number(settings.pilot_price_usd ?? 1000), monthly_usd: Number(settings.monthly_price_usd ?? 4000), capacity: settings.new_founders_per_month },
+      offer: { pilot_usd: Number(settings.pilot_price_usd ?? 1000), monthly_usd: Number(settings.monthly_price_usd ?? 4000) },
     };
     const passed = result.failing.length === 0 && result.judged;
     const steps = attempts.map((a) => a.step).join(", then ");

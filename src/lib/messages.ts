@@ -3,7 +3,7 @@
 // paraphrase (Abhinav, Dec 14): Loved your line on X: "not another data broker i swear".
 // Never edit wording here without changing the spec first.
 
-import { longDate, monthDay, type Ymd } from "./dates";
+import type { Ymd } from "./dates";
 
 export type Group = "w27" | "after_demo_day";
 
@@ -17,7 +17,6 @@ export type MessageInput = {
   emailQuote?: string | null; // a short piece of their own words, checked verbatim by the caller
   xDmTopic: string | null;    // "{topic}"
   pilotPriceUsd: number;
-  pilotMonday: Ymd;           // "{date}" in email 3
   dates: { li_request: Ymd; email_1: Ymd; li_message: Ymd; email_2: Ymd; x_dm: Ymd; email_3: Ymd };
   hasX: boolean;
   emailValid: boolean;
@@ -84,9 +83,7 @@ export function buildMessages(m: MessageInput) {
       day: 10, due: m.dates.email_3, same_thread: true,
       body: `Hi ${m.firstName},\n\nLast note from me on this. ${w27
         ? "If being known by Demo Day matters"
-        : "If being known by the buyers and hires you need matters"}, the next pilot starts ${longDate(m.pilotMonday).replace(/^(\w+),/, "$1")}: two weeks for ${money(m.pilotPriceUsd)}, refunded if you wouldn't post what we make.\n\nYour plan stays here either way: ${plan}\n\nAbhinav`,
-      pilot_monday: m.pilotMonday,
-      pilot_monday_label: `Monday ${monthDay(m.pilotMonday)}`,
+        : "If being known by the buyers and hires you need matters"}, you can start a pilot any day: two weeks for ${money(m.pilotPriceUsd)}, refunded if you wouldn't post what we make.\n\nYour plan stays here either way: ${plan}\n\nAbhinav`,
       skip: emailSkip,
     },
   };

@@ -2,7 +2,7 @@
 // Every detector (Gmail, forwarded LinkedIn/X notifications, the Send Desk R key, tests)
 // ends up in processReply, so the rules live in one place.
 
-import { addDays, monthDay, pilotMonday, todayIst, weekday, type Ymd } from "./dates";
+import { addDays, monthDay, todayIst, weekday, type Ymd } from "./dates";
 import { chatJson } from "./llm";
 import { planUrl } from "./messages";
 import { normCompany, normEmail, normLinkedin, normXHandle } from "./normalize";
@@ -101,13 +101,13 @@ export function recheckDate(group: string | null, settings: Record<string, unkno
 const monthName = (d: Ymd) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
 
 /** 8.8 suggested answers, filled in. "other" comes from the model. */
-export function answerFor(cls: ReplyClass, f: any, x: { pilotMonday: Ymd; booking: string | null; recheck: Ymd; other?: string | null }): string {
+export function answerFor(cls: ReplyClass, f: any, x: { booking: string | null; recheck: Ymd; other?: string | null }): string {
   const first = f.first_name ?? "there";
   const plan = planUrl(f.slug);
   const booking = x.booking || "[booking link not set in Settings]";
   switch (cls) {
     case "details":
-      return `Here it is, ${first}: ${plan}. It has what you'd be known for, your first videos and posts, what the two weeks look like, and the button to start. The next pilot starts Monday ${monthDay(x.pilotMonday)}. If you'd rather ask first, pick 15 minutes: ${booking}`;
+      return `Here it is, ${first}: ${plan}. It has what you'd be known for, your first videos and posts, what the two weeks look like, and the button to start. You can start any day. If you'd rather ask first, pick 15 minutes: ${booking}`;
     case "price":
       return `$4,000 a month for 90 days. You start with a two week pilot for $1,000, refunded if you wouldn't post the work and taken off month one if you stay. Everything's here: ${plan}`;
     case "not_now":
@@ -282,14 +282,7 @@ export async function processReply(i: ReplyInput): Promise<ReplyResult> {
   // 8.8: the status this class leads to, and the suggested answer.
   const today = todayIst();
   const recheck = recheckDate(f.founder_group, settings, today);
-  const pilots = await selectRows("pilots", "select=start_monday&refunded=eq.false");
-  const booked: Record<string, number> = {};
-  for (const p of pilots) booked[String(p.start_monday)] = (booked[String(p.start_monday)] ?? 0) + 1;
-  // A pilot never starts inside the holiday pause: the first one after it starts on the resume Monday.
-  const pause = settings.no_cold_email_window as { start: string; end: string; resume: string } | undefined;
-  let monday = pilotMonday(today, booked, Number(settings.max_new_pilots_per_week ?? 2));
-  if (pause && monday >= pause.start && monday <= pause.end) monday = pilotMonday(addDays(pause.resume, -1), booked, Number(settings.max_new_pilots_per_week ?? 2));
-  const answer = answerFor(cls, f, { pilotMonday: monday, booking: (settings.booking_link as string) || null, recheck, other });
+  const answer = answerFor(cls, f, { booking: (settings.booking_link as string) || null, recheck, other });
 
   let status = STATUS[cls];
   if (AHEAD.includes(f.status)) status = f.status;

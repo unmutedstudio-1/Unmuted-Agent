@@ -73,6 +73,13 @@ const INPUTS = `## What you get
   quote from a real page or written by Abhinav. Your main raw material.
   Items marked [Abhinav's own] are things he said himself.
 - BUSINESS FACTS (b1, b2...): the ONLY allowed facts and numbers about Unmuted.
+- USED UP: every post from the last 14 days. These situations and lessons are
+  spent. A new founder in the same situation is still the same post. In
+  particular the founder who waits to feel ready, polishes too much, or explains
+  the product instead of the problem has been told many times: leave it alone.
+  Go somewhere new: hiring, sales calls, investor follow-ups, launches,
+  customers, co-founders, replies and DMs, profiles, what to do after a post
+  works, what to stop doing.
 - RECENT HOOKS: first lines already posted. Don't repeat their angle.
 - TOPICS THAT BROUGHT FOUNDERS: what got founders to follow or visit lately.
   Lean toward those topics, with new angles.`;
@@ -189,6 +196,14 @@ offer, then the offer itself as the last lines: comment PLAN and Abhinav maps
 out what their company should be known for, with their first video ideas and
 posts, on a private page. kind is "lead_magnet". The offer stays the same;
 the post around it is new every week.`;
+
+export const REPEATS = `You compare new social post drafts with the posts already published in the
+last 14 days (one per line: topic | first line). List a draft only when a
+follower would feel they'd already read it: the same situation AND the same
+lesson, even with other words or another founder. Sharing a broad subject such
+as video, hiring or raising is not a repeat. If two drafts repeat each other,
+list the later one.
+Return only JSON: {"repeats": [{"n": 2, "of": "the topic it repeats"}]}. Use an empty list when nothing repeats.`;
 
 export const CHECKER = `You check social posts written for Abhinav Singh, founder of Unmuted,
 before they go out with nobody approving them. You get the posts (numbered),

@@ -8,8 +8,8 @@ import { safe } from "@/lib/safe";
 // 7.9: every change is written with who made it; the settings trigger logs old and new values.
 const SPEC_CAPS: Record<string, number> = { cap_linkedin_requests: 20, cap_x_follows: 20, cap_x_dms: 10 };
 const SWITCHES = ["email_paused", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything", "warmup_paused",
-  "batch_picker_enabled", "batch_research_enabled", "content_posting", "plan_pages_live"];
-const TEXTS = ["stripe_payment_link", "booking_link"];
+  "batch_picker_enabled", "batch_research_enabled", "content_posting", "plan_pages_live", "pilot_emails_on"];
+const TEXTS = ["stripe_payment_link", "booking_link", "stay_payment_link"];
 
 async function put(key: string, value: unknown, by: string) {
   const { error } = await db().from("settings").update({ value, updated_by: by }).eq("key", key);
