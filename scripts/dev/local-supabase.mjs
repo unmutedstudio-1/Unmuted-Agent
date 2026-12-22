@@ -3,18 +3,22 @@
 // It runs the real migrations in a real Postgres (PGlite) and speaks the small part of the Supabase API
 // the app uses. It listens on this computer only. Login: open /auth/confirm?token_hash=local on the site.
 import { createServer } from "node:http";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 
 const PORT = Number(process.env.LOCAL_SUPABASE_PORT ?? 54330);
 const EMAIL = "preview@example.test";
-const pg = new PGlite({ extensions: { pgcrypto } });
-await pg.exec(`create role service_role; create role anon; create role authenticated;
+// LOCAL_SUPABASE_DATA keeps the data in a folder, so it survives a restart. Without it, everything is gone.
+const dir = process.env.LOCAL_SUPABASE_DATA;
+const pg = new PGlite({ ...(dir ? { dataDir: dir } : {}), extensions: { pgcrypto } });
+const made = (await pg.query("select 1 from pg_tables where schemaname='public' and tablename='loop_items'")).rows.length;
+if (!made) await pg.exec(`create role service_role; create role anon; create role authenticated;
   create schema extensions; create extension pgcrypto schema extensions;
   create schema storage; create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]); set search_path = public, extensions;`);
-for (const f of readdirSync("supabase/migrations").sort()) {
+if (made) await pg.exec("set search_path = public, extensions");
+else for (const f of readdirSync("supabase/migrations").sort()) {
   try { await pg.exec(readFileSync(`supabase/migrations/${f}`, "utf8")); await pg.exec("set search_path = public, extensions"); }
   catch (e) { console.error(`migration ${f}: ${e.message}`); process.exit(1); }
 }
@@ -71,6 +75,7 @@ async function rest(method, table, p, body, h) {
 }
 
 const files = new Map();
+if (dir && existsSync(`${dir}-files`)) for (const f of readdirSync(`${dir}-files`)) { const n = decodeURIComponent(f); files.set(n, { bytes: readFileSync(`${dir}-files/${f}`), type: n.endsWith(".png") ? "image/png" : "image/jpeg" }); }
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated", email: EMAIL, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
 function session() {
@@ -91,7 +96,8 @@ createServer(async (req, res) => {
     const pub = u.pathname.match(/^\/storage\/v1\/object\/public\/(.+)$/);
     if (pub) { const f = files.get(pub[1]); if (!f) return send(404, {}); res.writeHead(200, { "content-type": f.type }); return res.end(f.bytes); }
     const put = u.pathname.match(/^\/storage\/v1\/object\/(.+)$/);
-    if (put) { files.set(put[1], { bytes, type: req.headers["content-type"] }); return send(200, { Key: put[1], Id: "1" }); }
+    if (put) { if (dir) { mkdirSync(`${dir}-files`, { recursive: true }); writeFileSync(`${dir}-files/${encodeURIComponent(put[1])}`, bytes); }
+      files.set(put[1], { bytes, type: req.headers["content-type"] }); return send(200, { Key: put[1], Id: "1" }); }
     // Cloud jobs: the same task code, run on this computer
     const job = u.pathname.match(/^\/api\/v1\/tasks\/(loop-write|loop-rewrite|loop-giveaway)\/trigger$/);
     if (job) {

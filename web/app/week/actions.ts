@@ -65,6 +65,7 @@ export async function saveItem(id: string, seen: string, form: FormData) {
     await requireOwner();
     const i = open(await item(id)), ig = i.platform === "instagram";
     const words = { body: text(form.get("body")), ...(ig ? { title: text(form.get("title")) || null, caption: text(form.get("caption")) || null, graphics: lines(form.get("graphics")), screens: lines(form.get("screens")) } : { picture: text(form.get("picture")) || null }),
+      ...(i.format === "article" ? { title: text(form.get("title")) || null } : {}),
       ...(i.format === "tutorial" ? { giveaway: text(form.get("giveaway")) || null } : {}) };
     const { data, error } = await db().from("loop_items").update({ ...words, edited: true, work_error: null }).eq("id", id).is("work", null).eq("updated_at", seen).select("id");
     if (error) throw new Error(error.message);
@@ -95,7 +96,7 @@ export async function addPicture(id: string, form: FormData) {
   return safe(async () => {
     await requireOwner();
     const i = open(await item(id)), f = form.get("file");
-    if (i.platform === "instagram") throw new Error("Instagram is posted by hand.");
+    if (i.platform === "instagram" || i.format === "article") throw new Error("That one is posted by hand.");
     if (!(f instanceof File) || !f.size) throw new Error("Choose a picture.");
     if (f.size > 4 * 1024 * 1024) throw new Error("Pictures can be 4 MB at most.");
     const b = new Uint8Array(await f.arrayBuffer());

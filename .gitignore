@@ -8,3 +8,5 @@ dist
 contacted_export*.csv
 *.csv
 reports/
+# the test database for scripts/dev/loop-preview.mjs
+.local-db*

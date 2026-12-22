@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireOwner } from "@/lib/auth";
-import { currentWeek, FIRST_WEEK, goodWeek, loadWeek, making, review } from "@/lib/loop";
-import { LATE_MIN, plusDays } from "@/lib/loop-rules";
+import { currentWeek, FIRST_WEEK, goodWeek, isPast, loadWeek, making, review } from "@/lib/loop";
+import { plusDays } from "@/lib/loop-rules";
 import { em } from "@/components/ui";
 import { Nav } from "@/components/Nav";
 import Card from "./Card";
@@ -21,7 +21,6 @@ async function Body({ searchParams }: { searchParams: Promise<{ week?: string; s
   const left = q.show === "left";
   const days = Array.from({ length: 7 }, (_, k) => plusDays(week, k));
   const missing = w.total - w.items.length;
-  const now = Date.now();
 
   return (
     <main className="mx-auto w-full max-w-[820px] px-5 pb-28 pt-10 sm:pt-16">
@@ -36,7 +35,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ week?: string; s
       <div className="up-card mt-6 p-5 sm:p-6" style={{ borderRadius: 24 }}>
         <p className="up-display text-[1.7rem]">{w.approved} of {w.total} approved</p>
         <div className="up-bar mt-3"><span style={{ width: `${(w.approved / w.total) * 100}%` }} /></div>
-        <p className="up-mute mt-3 text-[0.92rem]">{w.posting ? "Approved X and LinkedIn posts go out at their times." : "Posting is off, so approved posts wait. Turn it on in Settings."} Instagram is posted by hand.</p>
+        <p className="up-mute mt-3 text-[0.92rem]">{w.posting ? "Approved X and LinkedIn posts go out at their times." : "Posting is off, so approved posts wait. Turn it on in Settings."} Instagram and Articles are posted by hand.</p>
         {w.message && <p className="mt-3 text-[0.95rem]" role="status">{w.message}{w.writing ? "..." : ""}</p>}
         {missing > 0 && <div className="mt-5"><WriteButton week={week} busy={w.writing} label={w.items.length ? `Write the missing ${missing}` : "Write the week"}
           cost={week === FIRST_WEEK ? "Free: this week uses your finished posts and scripts." : "Costs about 50 cents to $1, and stops at $2."} /></div>}
@@ -53,7 +52,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ week?: string; s
         return (
           <section key={d} className="mt-12">
             <h2 className="up-display text-[1.5rem]">{dayName(d)}</h2>
-            <div className="mt-4 space-y-4">{items.map((i) => { const r = review(i, w.files), f = w.files.find((x) => x.item_id === i.id) ?? null; return <Card key={i.id} i={i} file={f} fileMaking={!!f && making(f)} {...r} past={now - Date.parse(i.slot_at) > LATE_MIN * 60_000} />; })}</div>
+            <div className="mt-4 space-y-4">{items.map((i) => { const r = review(i, w.files), f = w.files.find((x) => x.item_id === i.id) ?? null; return <Card key={i.id} i={i} file={f} fileMaking={!!f && making(f)} {...r} past={isPast(i.slot_at)} />; })}</div>
           </section>
         );
       })}

@@ -7,7 +7,7 @@ import { addPicture, approveItem, askChange, makeFile, removePicture, saveItem, 
 import { Copy } from "./Live";
 
 type R = { ok: true } | { ok: false; error: string };
-const KIND: Record<string, string> = { tutorial: "Tutorial", advice: "Advice", big: "Big post", small: "Small post", post: "Post" };
+const KIND: Record<string, string> = { tutorial: "Tutorial", advice: "Advice", big: "Big post", small: "Small post", post: "Post", article: "Article" };
 const NAME: Record<string, string> = { x: "X", linkedin: "LinkedIn", instagram: "Instagram" };
 const at = (iso: string, tz: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz });
 const rows = (t: string, min: number) => Math.min(26, Math.max(min, t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 80)), 0) + 1));
@@ -28,7 +28,7 @@ export default function Card({ i, file, fileMaking, mustFix, look, past }: { i: 
     const r = await fn().catch(() => ({ ok: false as const, error: "That didn't work. Try again." }));
     setErr(r.ok ? null : r.error); if (r.ok) then?.(); router.refresh();
   });
-  const ig = i.platform === "instagram", yes = i.status === "approved", gone = i.post_state === "posted" || i.post_state === "sending";
+  const ig = i.platform === "instagram", art = i.format === "article", yes = i.status === "approved", gone = i.post_state === "posted" || i.post_state === "sending";
   const B = "up-btn up-btn-ghost px-4 py-2 text-[0.9rem]";
 
   return (
@@ -45,7 +45,7 @@ export default function Card({ i, file, fileMaking, mustFix, look, past }: { i: 
 
       {mode === "edit" ? (
         <form action={(f) => run(() => saveItem(i.id, i.updated_at, f), () => setMode("read"))}>
-          {ig && <Box name="title" label="Words on screen" value={i.title ?? ""} min={1} />}
+          {(ig || art) && <Box name="title" label={art ? "Title" : "Words on screen"} value={i.title ?? ""} min={1} />}
           <Box name="body" label={ig ? "What you say" : "Post"} value={i.body} min={4} />
           {ig && <><Box name="caption" label="Caption" value={i.caption ?? ""} min={4} /><Box name="graphics" label="Words for each graphic, one per line" value={i.graphics.join("\n")} /><Box name="screens" label="Screens to record, one per line" value={i.screens.join("\n")} /></>}
           {i.format === "tutorial" && <Box name="giveaway" label="The file the caption promises" value={i.giveaway ?? ""} min={1} />}
@@ -54,7 +54,7 @@ export default function Card({ i, file, fileMaking, mustFix, look, past }: { i: 
         </form>
       ) : (
         <>
-          {ig && i.title && <p className="up-display mt-4 text-[1.5rem]">{i.title}</p>}
+          {(ig || art) && i.title && <p className="up-display mt-4 text-[1.5rem]">{i.title}</p>}
           <p className="mt-4 whitespace-pre-wrap break-words text-[0.98rem] leading-relaxed">{i.body || <span className="up-mute">Nothing written here yet.</span>}</p>
           {i.caption && <Part label="Caption"><p className="whitespace-pre-wrap">{i.caption}</p></Part>}
           {!!i.graphics.length && <Part label="Words for each graphic"><ol className="list-decimal pl-5">{i.graphics.map((g, k) => <li key={k}>{g}</li>)}</ol></Part>}
@@ -95,13 +95,14 @@ export default function Card({ i, file, fileMaking, mustFix, look, past }: { i: 
               : <button type="button" disabled={pending || !!mustFix.length} className="up-btn up-btn-light px-5 py-2.5" onClick={() => run(() => approveItem(i.id, i.updated_at))}>Approve</button>)}
             {!gone && <button type="button" className={B} onClick={() => setMode("edit")}>Edit</button>}
             {!gone && i.body && <button type="button" className={B} onClick={() => setMode("ask")}>Change with a note</button>}
-            {!ig && !gone && (i.image_url ? <button type="button" disabled={pending} className={B} onClick={() => run(() => removePicture(i.id))}>Remove picture</button>
+            {!ig && !art && !gone && (i.image_url ? <button type="button" disabled={pending} className={B} onClick={() => run(() => removePicture(i.id))}>Remove picture</button>
               : <label className={`${B} cursor-pointer`}>{pending ? "Working..." : "Add picture"}<input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const d = new FormData(); d.set("file", f); run(() => addPicture(i.id, d)); e.target.value = ""; }} /></label>)}
             <Copy text={ig ? i.caption ?? "" : i.body} label={ig ? "Copy caption" : "Copy"} />
             {i.post_state === "posted" && i.external_id && <a className="underline underline-offset-4" target="_blank" rel="noopener" href={i.platform === "x" ? `https://x.com/i/web/status/${i.external_id}` : `https://www.linkedin.com/feed/update/${i.external_id}/`}>See it ↗</a>}
           </div>
         )}
-      {past && !gone && !i.post_state && !ig && <p className="up-mute mt-3 text-[0.86rem]">Its time has passed, so it won&apos;t go out by itself.</p>}
+      {art && <p className="up-mute mt-3 text-[0.86rem]">Post this one by hand: Articles are made on X itself.</p>}
+      {past && !gone && !i.post_state && !ig && !art && <p className="up-mute mt-3 text-[0.86rem]">Its time has passed, so it won&apos;t go out by itself.</p>}
       {err && <p role="alert" className="mt-3 text-[0.92rem]" style={{ color: "var(--you-fg)" }}>{err}</p>}
     </article>
   );

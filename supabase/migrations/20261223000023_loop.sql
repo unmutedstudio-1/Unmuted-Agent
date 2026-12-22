@@ -17,8 +17,8 @@ create table if not exists public.loop_items (
   week         date not null references public.loop_weeks(week) on delete cascade,
   day          date not null,                          -- US Eastern day
   platform     text not null check (platform in ('instagram', 'x', 'linkedin')),
-  format       text not null check (format in ('tutorial', 'advice', 'big', 'small', 'post')),
-  slot         text not null,                          -- x1..x4, li, ig: one item per day and slot
+  format       text not null check (format in ('tutorial', 'advice', 'big', 'small', 'post', 'article')),
+  slot         text not null,                          -- x1..x4, art, li, ig: one item per day and slot
   slot_at      timestamptz not null,
   topic        text,
   title        text,                                   -- Instagram: the words on screen

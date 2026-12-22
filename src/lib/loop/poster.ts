@@ -30,7 +30,7 @@ export async function sendLoopPost(id: string, now = Date.now()): Promise<{ url?
   const blocked = loopBlocked(await getSettings());
   if (blocked) return { why: blocked };
   const it = ((await selectRows("loop_items", `select=*&id=eq.${id}`)) as any[])[0];
-  if (!it || it.platform === "instagram") return { why: "not one to post" };
+  if (!it || it.platform === "instagram" || it.format === "article") return { why: "not one to post" };
   if (it.status !== "approved" || it.work) return { why: "not approved" };
   if (it.post_state) return { why: `already ${it.post_state}` };
   const late = (now - Date.parse(it.slot_at)) / 60_000;
@@ -57,7 +57,7 @@ export async function sendLoopPost(id: string, now = Date.now()): Promise<{ url?
 }
 
 /** Today's X and LinkedIn posts, in order. Read again at each time, so a late yes still counts. */
-export const dayPosts = async (day: string) => (await selectRows("loop_items", `select=id,slot_at,status,post_state&day=eq.${day}&platform=in.(x,linkedin)&order=slot_at.asc`)) as any[];
+export const dayPosts = async (day: string) => (await selectRows("loop_items", `select=id,slot_at,status,post_state&day=eq.${day}&platform=in.(x,linkedin)&format=neq.article&order=slot_at.asc`)) as any[];
 
 /** A post that was halfway out when a run died may be live, so it's never sent again. */
 export async function closeHalfSent(day: string) {

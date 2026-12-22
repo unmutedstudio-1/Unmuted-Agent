@@ -18,7 +18,8 @@ export type Page = {
   example: { source: string; url: string; before: string; after: string } | null;
   misses: string;
 };
-type Turn = { new_chat: boolean; send: string };
+/** One message in the test. The code makes these from the page's own steps, so no step can be skipped. */
+type Turn = { step: number; new_chat: boolean; send: string; fill: Record<string, string> };
 type Test = { source: string; values: Record<string, string>; turns: Turn[]; planted: string[]; naive: string };
 
 /** Real public pages the files are tried on. Never client data. */
@@ -34,7 +35,7 @@ const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 async function readPage(spend: Spend, url: string): Promise<string> {
   spend.check();
-  const r = await fetch("https://api.firecrawl.dev/v1/scrape", { method: "POST", headers: { Authorization: `Bearer ${env("FIRECRAWL_API_KEY")}`, "Content-Type": "application/json" },
+  const r = await fetch("https://api.firecrawl.dev/v2/scrape", { method: "POST", headers: { Authorization: `Bearer ${env("FIRECRAWL_API_KEY")}`, "Content-Type": "application/json" },
     body: JSON.stringify({ url, formats: ["markdown"], onlyMainContent: true }) });
   if (!r.ok) throw new Error(`couldn't open the test page (${r.status})`);
   await spend.add("firecrawl", FIRECRAWL_USD_PER_PAGE, url);
@@ -56,7 +57,12 @@ function readPlan(r: any): { page: Page; test: Test } {
     },
     test: {
       source: SOURCES[str(t.source)] ? str(t.source) : "company", values: t.values && typeof t.values === "object" ? t.values : {},
-      turns: (Array.isArray(t.turns) ? t.turns : []).slice(0, 8).map((x: any) => ({ new_chat: x?.new_chat === true, send: str(x?.send) })).filter((x: Turn) => x.send),
+      turns: steps.flatMap((s, k) => {
+        const u = (Array.isArray(t.steps) ? t.steps : []).find((x: any) => Number(x?.step) === k + 1) ?? {};
+        const fill = Object.fromEntries(Object.entries(u.fill && typeof u.fill === "object" ? u.fill : {}).map(([a, b]) => [a, str(b)]));
+        return [{ step: k, new_chat: s.new_chat, send: [`{{STEP}}`, str(u.add)].filter(Boolean).join("\n\n"), fill },
+          ...(Array.isArray(u.replies) ? u.replies : []).slice(0, 4).map(str).filter(Boolean).map((send: string) => ({ step: k, new_chat: false, send, fill: {} }))];
+      }),
       planted: (Array.isArray(t.planted) ? t.planted : []).map(str).filter(Boolean), naive: str(t.naive),
     },
   };
@@ -67,7 +73,7 @@ export function pageProblems(page: Page, test: Test, word: string): string[] {
   const out: string[] = [];
   const all = JSON.stringify({ ...page, example: null });
   if (!page.open.h1 || !page.open.em || !page.open.sub) out.push("The opening line is incomplete.");
-  if (`${page.open.h1} ${page.open.em}`.length > 60) out.push("The opening line is longer than 60 letters.");
+  if (`${page.open.h1} ${page.open.em}`.length > 72) out.push(`The opening line is ${`${page.open.h1} ${page.open.em}`.length} letters. Keep h1 and em together under 50.`);
   if (!page.steps.length) out.push("There are no steps to copy.");
   if (page.steps.length > 6) out.push("More than 6 steps: too long to set up in ten minutes.");
   if (!page.misses) out.push("It doesn't say what it misses.");
@@ -82,8 +88,7 @@ export function pageProblems(page: Page, test: Test, word: string): string[] {
     if (!/^---\nname: [a-z0-9-]+\ndescription: .+\n---\n/.test(page.skill.text) && /SKILL\.md$/.test(page.skill.path)) out.push("The skill file doesn't start with name and description between --- lines.");
     if (!/^(\.claude\/skills\/[a-z0-9-]+\/SKILL\.md|CLAUDE\.md)$/.test(page.skill.path)) out.push("The skill path must be .claude/skills/<name>/SKILL.md or CLAUDE.md.");
   }
-  page.steps.forEach((_, k) => { if (!test.turns.some((t) => t.send.includes(`{{STEP${k + 1}}}`))) out.push(`The test never uses step ${k + 1}.`); });
-  page.steps.forEach((s, k) => { if (s.new_chat && !test.turns.some((t) => t.new_chat && t.send.includes(`{{STEP${k + 1}}}`))) out.push(`Step ${k + 1} says new chat, but the test doesn't open one.`); });
+  page.steps.forEach((s, k) => { for (const b of s.text.match(/\[paste[^\]\n]*\]/gi) ?? []) if (!test.turns.find((t) => t.step === k)?.fill[b]) out.push(`The test doesn't fill ${b} in step ${k + 1}.`); });
   if (!test.naive) out.push("There is no plain version to compare with.");
   void word;
   return [...new Set(out)];
@@ -94,26 +99,21 @@ async function tryIt(spend: Spend, model: string, page: Page, test: Test, pageTe
   const src = SOURCES[test.source];
   const step = (k: number) => page.steps[k]?.text.replace(/\[\[(\w+)\]\]/g, (_, key) => str(test.values[key]) || page.fields.find((f) => f.key === key)?.placeholder || key) ?? "";
   const outputs: string[] = [], sent: string[] = [];
-  // Steps go in last, exactly as they're on the page. Then blanks like [paste the facts] are filled from the test.
-  const fill = (t: string) => {
-    const [before, ...pastes] = t.split(/\n?FILL /);
-    let msg = before.replace(/\{\{STEP(\d)\}\}/g, (_, n) => step(Number(n) - 1));
-    for (const p of pastes) {
-      const at = p.indexOf(" = "); if (at < 0) continue;
-      msg = msg.replace(p.slice(0, at).trim(), () => p.slice(at + 3).trim());
-    }
-    return msg.replace(/\{\{PAGE\}\}/g, () => `(${src.url})\n${pageText}`).replace(/\{\{OUT(\d)\}\}/g, (_, n) => outputs[Number(n) - 1] ?? "");
-  };
+  // The step goes in exactly as it's on the page. Only its blanks are filled, the way a person would.
+  const put = (t: string) => t.replace(/\{\{PAGE\}\}/g, () => `(${src.url})\n${pageText}`).replace(/\{\{OUT(\d)\}\}/g, (_, n) => answers[Number(n) - 1] ?? "");
+  const answers: string[] = [];   // the last answer in each step
   let history = "";
   for (const t of test.turns) {
-    const msg = fill(t.send);
+    let own = step(t.step);
+    for (const [blank, v] of Object.entries(t.fill)) own = own.split(blank).join(put(v));
+    const msg = t.send.split("{{STEP}}").map(put).join(own);
     if (t.new_chat) history = "";
     sent.push(msg);
     const a = await chat(spend, model, "You are Claude in a normal chat with a founder. Answer their last message.", history ? `The chat so far:\n${history}\n\nTheir new message:\n${msg}` : msg, { maxTokens: 5000, label: "giveaway try" });
-    outputs.push(a.trim());
+    outputs.push(a.trim()); answers[t.step] = a.trim();
     history += `\n[founder] ${msg}\n[you] ${a}\n`;
   }
-  const naive = await chat(spend, model, "You are Claude in a normal chat with a founder.", fill(test.naive), { maxTokens: 3000, label: "giveaway plain version" });
+  const naive = await chat(spend, model, "You are Claude in a normal chat with a founder.", put(test.naive), { maxTokens: 3000, label: "giveaway plain version" });
   return { outputs, sent, naive: naive.trim() };
 }
 
@@ -127,16 +127,20 @@ WHAT GOOD MEANS
 5. It is exactly what the caption promises: no more and no less.
 
 THE PAGE
-- "open": the first screen. h1 + em make one short sentence: em is its last few words. sub: two short plain sentences. button: like "Get the prompts".
+- "open": the first screen. h1 + em make one short sentence, under 50 letters together: em is its last few words, like h1 "Make Claude check" and em "its own work." sub: two short plain sentences. button: like "Get the prompts".
 - "fields": 0 to 3 blanks the reader fills once at the top. In steps write [[key]] and it is swapped in. Only use a field if it really saves work.
 - "steps": 1 to 6. title: 2 to 5 words. how: one short line on what to do. text: the exact thing to copy. new_chat: true only when a later step must start in a new chat. Things they paste themselves are blanks with different names, like [paste the facts].
 - "after": one or two sentences for when they're done.
 - "skill": null, or path (.claude/skills/<name>/SKILL.md or CLAUDE.md), say (what to type to use it), and the full file text. A SKILL.md starts with --- name: --- lines.
-- "misses": one or two honest sentences on what it gets wrong, based on the test results if you have them.
+- "misses": one or two honest sentences on what it gets wrong, in general words. No numbers and no stories about tests.
+Two things that broke files before:
+- When a later step pastes in an answer, the earlier step must end with: give me only the [thing], no notes before or after it.
+- When a step asks for a list of problems, it must say: leave out everything that's fine.
+Use the fewest steps that work. If the file is one thing to paste, it has one step.
 Write the page for a stranger: normal capital letters, plain words, no long dashes, no emojis. Never name Unmuted or Abhinav. Don't promise it always works.`;
 
 const JSON_BUILD = `{"page": {"open": {"h1":"","em":"","sub":"","button":""}, "fields": [{"key":"about","lead":"I'm writing about","placeholder":"a company"}], "steps": [{"title":"","how":"","text":"","new_chat":false}], "after":"", "skill": null, "misses":""},
-"test": {"source":"company", "values": {"about":"PostHog"}, "turns": [{"new_chat":false,"send":"{{STEP1}}"}], "planted": [], "naive": ""}}`;
+"test": {"source":"company", "values": {"about":"PostHog"}, "steps": [{"step":1,"add":"","fill":{},"replies":[]}, {"step":2,"add":"","fill":{"[paste the facts]":"{{OUT1}}"},"replies":[]}], "planted": [], "naive": ""}}`;
 
 async function build(spend: Spend, model: string, it: any, word: string, base: string | null, last: { page: Page; test: Test; problems: string[]; run: Run | null } | null, note: string | null) {
   const r = await chatJson(spend, model, `${VOICE}\n\n---\n\n${BUILD}`, `THE VIDEO
@@ -151,20 +155,21 @@ ${note ? `ABHINAV ASKED FOR THIS CHANGE:\n${note.slice(0, 1500)}\n` : ""}
 THE TEST. Someone will send your steps to Claude for real, on a real public page.
 - source: one of ${Object.entries(SOURCES).map(([k, s]) => `"${k}" (${s.name}: ${s.what})`).join(", ")}
 - values: a value for each field that fits that page.
-- turns: every message they send, in order. {{STEP1}} is your step 1 exactly as written. Every step must be used. new_chat must match your steps. {{PAGE}} is the text of the public page, {{OUT1}} is Claude's answer to turn 1.
-- To fill a blank in a step, put it after the step on its own line: FILL [paste the facts] = {{OUT1}}
-- Where the step asks Claude to open pages, add the page text after the step, because the tester can't browse: {{STEP1}}\\n\\nThe page:\\n{{PAGE}}
-- If Claude would ask the person something, add a turn that answers it the way a founder would.
-- planted: if the file's job is to catch mistakes, add two false sentences to what gets checked (like FILL [paste the draft] = {{OUT2}} They have 9,000 employees.) and list both sentences here exactly. Otherwise [].
+- steps: one entry for EVERY step on your page. The step's text is sent exactly as it is, in a new chat where you said so. You only give:
+  "add": text the person would add under it, or "". Where a step asks Claude to open or read pages, add "The page:\\n{{PAGE}}", because the tester can't browse. {{PAGE}} becomes the text of the public page.
+  "fill": what goes in each [paste ...] blank. {{OUT1}} is Claude's last answer in step 1.
+  "replies": if Claude would then ask the person something, or the file only shows its worth after a correction, the next messages a founder would send. Otherwise [].
+- If the file is a rules or instructions file: in "replies", send one small real task, then one correction in plain words, then the same kind of task again. The file worked if Claude wrote the correction down as a rule and kept to it. naive is then the first task alone. The tester can't edit files, so Claude showing the new rule line counts.
+- planted: if the file's job is to catch mistakes, add two false sentences to what gets checked (like "fill": {"[paste the draft]": "{{OUT2}} They have 9,000 employees."}) and list both sentences here exactly. Otherwise [].
 - naive: what someone would type without your file for the same job, with {{PAGE}} if it needs it. It is the "before".
 ${last ? `
 YOUR LAST VERSION:
-${JSON.stringify({ page: { ...last.page, example: undefined }, test: last.test }, null, 1)}
+${JSON.stringify({ page: { ...last.page, example: undefined }, test: { ...last.test, turns: undefined } }, null, 1)}
 ${last.run ? `\nWHAT CLAUDE ANSWERED:\n${last.run.outputs.map((o, k) => `[${k + 1}] ${o.slice(0, 1800)}`).join("\n")}\n` : ""}
 PROBLEMS TO FIX. Fix the file, not only the test:
 ${last.problems.map((p) => `- ${p}`).join("\n")}` : ""}
 
-JSON only: ${JSON_BUILD}`, { maxTokens: 12000, label: "giveaway build" });
+JSON only: ${JSON_BUILD}`, { maxTokens: 24000, label: "giveaway build" });
   return readPlan(r);
 }
 
@@ -189,25 +194,24 @@ THE PAGE:
 ${JSON.stringify({ ...page, example: undefined }, null, 1)}
 
 THE REAL PUBLIC PAGE IT WAS TRIED ON (${SOURCES[test.source].url}):
-${pageText.slice(0, 9000)}
+${pageText}
 
 WHAT WAS SENT AND WHAT CAME BACK:
-${run.sent.map((s, k) => `--- message ${k + 1}${test.turns[k].new_chat ? " (new chat)" : ""}\n${s.replace(pageText, "[the page]").slice(0, 3000)}\n--- answer ${k + 1}\n${run.outputs[k].slice(0, 5000)}`).join("\n")}
+${run.sent.map((s, k) => `--- message ${k + 1}${test.turns[k].new_chat ? " (new chat)" : ""}\n${s.split(pageText).join("[the page text above]").slice(0, 12000)}\n--- answer ${k + 1}\n${run.outputs[k].slice(0, 9000)}`).join("\n")}
 
 WITHOUT THE FILE, someone typed a plain request and got:
 ${run.naive.slice(0, 2500)}
 ${test.planted.length ? `\nMistakes put in on purpose: ${test.planted.join(" | ")}\n` : ""}
 Answer each with yes or no and one short reason:
-- job: is it one real job a founder has every week?
-- works: did it work the first time, with each answer doing what its step asked?
-- true: is every claim about the company or page in the answers supported by the page (planted mistakes don't count)?
+- works: did the whole thing do its job the first time? A small slip in an early step is fine if a later step catches it. Lines that are fine showing up in a list of problems is not fine.
+- true: in the file's FINAL answer, is every claim about the company or page supported by the page? Ignore the plain request, planted mistakes, and mistakes an earlier answer made that the final answer catches.
 - quick: could someone who has never used Claude Code follow the page in ten minutes?
 - match: is the file exactly what the caption promises?
-- better: is the result clearly more useful than the plain request?
-- honest: does "misses" fit what happened in the test?
+- better: does the file give the person something the plain request doesn't (caught mistakes, a rule kept, their own details, links they can check)? Shorter is not worse.
+- honest: does "misses" name a real limit, without claiming anything that didn't happen here?
 Then copy the most telling part of the plain answer into "before" and of the file's result into "after": exact words, 1 to 6 lines, under 500 letters each.
-JSON only: {"job":{"ok":true,"why":""},"works":{"ok":true,"why":""},"true":{"ok":true,"why":""},"quick":{"ok":true,"why":""},"match":{"ok":true,"why":""},"better":{"ok":true,"why":""},"honest":{"ok":true,"why":""},"before":"","after":""}`, { maxTokens: 4000, label: "giveaway check" });
-  const names: Record<string, string> = { job: "Not a real weekly job", works: "Didn't work the first time", true: "Said something the page doesn't prove", quick: "Too hard to set up", match: "Doesn't match the caption", better: "Not better than a plain request", honest: "Isn't honest about what it misses" };
+JSON only: {"works":{"ok":true,"why":""},"true":{"ok":true,"why":""},"quick":{"ok":true,"why":""},"match":{"ok":true,"why":""},"better":{"ok":true,"why":""},"honest":{"ok":true,"why":""},"before":"","after":""}`, { maxTokens: 4000, label: "giveaway check" });
+  const names: Record<string, string> = { works: "Didn't work the first time", true: "Said something the page doesn't prove", quick: "Too hard to set up", match: "Doesn't match the caption", better: "Not better than a plain request", honest: "Isn't honest about what it misses" };
   for (const [k, label] of Object.entries(names)) if (r?.[k]?.ok !== true) problems.push(`${label}: ${str(r?.[k]?.why).slice(0, 240) || "no reason given"}`);
   // The example on the page is always the real words, never a tidied version.
   const real = (want: string, from: string) => { const t = str(want); return t && t.length <= 700 && norm(from).includes(norm(t)) ? t : `${from.slice(0, 420).replace(/\s+\S*$/, "")} ...`; };
@@ -258,7 +262,7 @@ export async function makeGiveaway(itemId: string, note: string | null = null): 
       const c = await check(spend, judge, it, page, test, run, pages[test.source]);
       page.example = { source: SOURCES[test.source].name, url: SOURCES[test.source].url, before: c.before, after: c.after };
       best = page;
-      tests.push({ round: tried, at: now(), source: SOURCES[test.source].url, planted: test.planted, problems: c.problems, turns: run.sent.map((m, i) => ({ sent: m.replace(pages[test.source], "[the page text]").slice(0, 2500), got: run.outputs[i].slice(0, 5000) })) });
+      tests.push({ round: tried, at: now(), source: SOURCES[test.source].url, planted: test.planted, problems: c.problems, turns: run.sent.map((m, i) => ({ sent: m.split(pages[test.source]).join("[the page text]").slice(0, 2500), got: run.outputs[i].slice(0, 5000) })) });
       if (!c.problems.length) { status = "ready"; reason = ""; break; }
       last = { page, test, problems: c.problems, run };
       reason = `Not good enough after ${tried} test${tried === 1 ? "" : "s"}. ${c.problems.slice(0, 3).join(" ")}`;

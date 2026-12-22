@@ -3,7 +3,7 @@
 
 export type LoopItem = {
   id: string; week: string; day: string; platform: "instagram" | "x" | "linkedin";
-  format: "tutorial" | "advice" | "big" | "small" | "post"; slot: string; slot_at: string;
+  format: "tutorial" | "advice" | "big" | "small" | "post" | "article"; slot: string; slot_at: string;
   topic: string | null; title: string | null; body: string; caption: string | null;
   graphics: string[]; screens: string[]; picture: string | null; giveaway: string | null; note: string | null;
   facts: string[]; origin: "writer" | "finished"; edited: boolean; status: "draft" | "approved";
@@ -28,6 +28,13 @@ export const FACTS: { id: string; text: string }[] = [
   { id: "f12", text: "The three piles (Abhinav's own framing): repeats and goes the same way every time, hard to start but you finish it, someone would be hurt if it wasn't you." },
   { id: "f13", text: "Unmuted is a done-for-you content team for YC founders. Founders give it about one hour a week. It starts with a $1,000 two-week pilot, then $4,000 a month." },
 ];
+
+/** How to spot each true story in a post, so the same one isn't told five times in a week. */
+const TOLD: Record<string, RegExp> = {
+  f1: /33 cents|\$0\.33|100 (yc )?(companies|founders|plans)/i, f3: /three (repairs|tries)|second claude/i, f4: /14 december|(5|five) drafts|stopped (2|two)|(2|two) (of them )?(were |got )?(blocked|stopped)|(2|two) (out )?of (5|five)/i,
+  f5: /50[- ]lines?/i, f6: /\b87\b|\b468\b|15 in full/i, f7: /4,?800|1,?154/i, f8: /sounded robotic/i, f9: /56,?0\d\d|video editor/i, f10: /80 (posts|worth)|28 replies|reply finder/i,
+};
+export const storiesIn = (text: string) => Object.keys(TOLD).filter((k) => TOLD[k].test(text));
 
 /** The text outside "double quotes": what Abhinav says, without the prompts they hand over. */
 export const outsideQuotes = (t: string) => t.replace(/[“”]/g, '"').split('"').filter((_, k) => k % 2 === 0).join(" ");
@@ -78,7 +85,8 @@ export function checkWords(p: Words): { mustFix: string[]; look: string[] } {
       if (!p.giveaway?.trim()) must.push("Say which file the caption promises.");
     }
     if (p.format === "advice" && /\bcomment\s+["“']/i.test(`${p.caption}\n${p.body}`)) must.push('Advice posts never ask for a "comment ...".');
-  } else if (p.platform === "linkedin" && asks.length) must.push('LinkedIn posts never ask for a "comment ...". Give the whole thing.');
+  } else if (p.format === "article" && !p.title?.trim()) must.push("Needs a title.");
+  else if (p.platform === "linkedin" && asks.length) must.push('LinkedIn posts never ask for a "comment ...". Give the whole thing.');
 
   if (p.platform === "x" && /[A-Z][a-z]{2,}/.test(own)) look.push(`Capital letters: ${[...new Set(own.match(/\b[A-Z][a-z]{2,}\b/g) ?? [])].slice(0, 3).join(", ")}.`);
   const ai = AI_WORDS.filter((w) => new RegExp(`\\b${w}`, "i").test(own));
@@ -95,6 +103,9 @@ export const X_SLOTS = [["x1", "09:00", "big"], ["x2", "12:00", "small"], ["x3",
 export const LI_TIME = "15:00", IG_TIME = "19:00";
 export const LI_DAYS = [1, 2, 3, 5];                       // days after Monday: Tue, Wed, Thu, Sat
 export const IG_DAYS = [[1, "tutorial"], [3, "tutorial"], [5, "advice"]] as const;   // Sunday's life post is Abhinav's own
+
+/** One long X Article every second Friday, from the week of 18 January. X has no way to post these for you: by hand. */
+export const articleWeek = (week: string) => week >= "2027-01-18" && Math.round((Date.parse(week) - Date.parse("2027-01-18")) / 604800_000) % 2 === 0;
 
 export const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
 
@@ -113,6 +124,7 @@ export function weekSlots(week: string): Slot[] {
   for (let k = 0; k < 7; k++) {
     const day = plusDays(week, k);
     for (const [slot, hm, format] of X_SLOTS) out.push({ day, platform: "x", format, slot, slot_at: easternTime(day, hm) });
+    if (k === 4 && articleWeek(week)) out.push({ day, platform: "x", format: "article", slot: "art", slot_at: easternTime(day, "10:30") });
     if (LI_DAYS.includes(k)) out.push({ day, platform: "linkedin", format: "post", slot: "li", slot_at: easternTime(day, LI_TIME) });
     const ig = IG_DAYS.find(([d]) => d === k);
     if (ig) out.push({ day, platform: "instagram", format: ig[1], slot: "ig", slot_at: easternTime(day, IG_TIME) });

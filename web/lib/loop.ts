@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "./supabase";
-import { checkWords, easternDay, nextMonday, plusDays, weekSlots, type LoopItem } from "./loop-rules";
+import { checkWords, LATE_MIN, nextMonday, plusDays, weekSlots, type LoopItem } from "./loop-rules";
 
 export const FIRST_WEEK = "2027-01-04";
 export type Item = LoopItem & { image_url: string | null; post_state: "sending" | "posted" | "failed" | "skipped" | null; external_id: string | null; post_error: string | null };
@@ -56,4 +56,4 @@ export function review(i: Item, files: Giveaway[]) {
   if (i.platform === "linkedin" && i.body.length > 3000) mustFix.push("Over LinkedIn's 3,000 letters.");
   return { mustFix, look };
 }
-export { easternDay };
+export const isPast = (at: string) => Date.now() - Date.parse(at) > LATE_MIN * 60_000;
