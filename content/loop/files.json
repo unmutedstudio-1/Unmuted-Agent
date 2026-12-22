@@ -290,31 +290,31 @@
     {
      "how": "You ask, it answers, you close it. The move: find the thing you explain most often. Paste this and answer.",
      "text": "I usually open Claude, ask one thing and close it. Ask me one question at a time to find the thing I explain to you most often. After three questions, tell me what it is and what I should write down so I never have to explain it again.",
-     "title": "1. Asking",
+     "title": "Asking",
      "new_chat": false
     },
     {
      "how": "Make a Project in the Claude app and paste this into its instructions box. Then use only that Project for a week.",
      "text": "I'm [[name]]. I run [[company]]. We sell [[sells]].\n\nHere is how I talk: [paste three lines you wrote]\n\nNever guess facts about me or the business. If you need one, ask me.",
-     "title": "2. It knows you",
+     "title": "It knows you",
      "new_chat": true
     },
     {
      "how": "Pick a job you do every week. Do it once with Claude, then save the steps. In Claude Code, say \"turn what we just did into a skill.\"",
      "text": "I do this job every week: [describe the job]. Walk me through doing it once, and ask me for anything you need. When we finish, write what we did as short numbered steps I can reuse next week.",
-     "title": "3. One word",
+     "title": "One word",
      "new_chat": true
     },
     {
      "how": "Use this on anything that leaves your computer. A second Claude gets the facts and the draft, and lists what the facts don't prove.",
      "text": "Here are the facts:\n[paste the facts]\n\nHere is the draft:\n[paste the draft]\n\nList every line in the draft that the facts don't prove. Leave out everything that's fine. If every line is proven, say so.",
-     "title": "4. It gets checked",
+     "title": "It gets checked",
      "new_chat": true
     },
     {
      "how": "Put one safe job on a schedule. It prepares, you approve. Never start with sending messages or spending money.",
      "text": "Here is a job I do every week: [paste the job]. Tell me if it is safe to run without me. Safe means it only prepares something and I approve it, and it never sends messages or spends money. If it is safe, write what it should prepare, and the one yes or no question it should ask me when it is done. If it is not safe, say why.",
-     "title": "5. It runs without you",
+     "title": "It runs without you",
      "new_chat": true
     }
    ],
@@ -338,7 +338,6 @@
    "misses": "The prompts only know what you paste in, so a vague job or thin facts gives vague results. The checker can miss a wrong line, so read the draft yourself before it goes out.",
    "example": {
     "url": "https://posthog.com/about",
-    "note": "We added false lines to the draft on purpose, to see if it would catch them.",
     "after": "Short answer: mostly safe, but only if you scope it to the preparation parts and keep a few items out of its reach. The list you gave is a mix of strategy, policy, and operations, and only some of it is the kind of weekly job an agent can handle without sending or spending.\n\n**What's safe to run unattended (prepare only):**\n- Draft a weekly status digest: what each product team shipped, their goals, and any drift ...",
     "before": "I'd be guessing about how you'd actually use Claude. Here's how I'd think about it, then a few questions to tailor it.",
     "source": "PostHog's about page"

@@ -50,7 +50,7 @@ async function readPage(spend: Spend, url: string): Promise<string> {
 
 function readPlan(r: any): { page: Page; test: Test } {
   const p = r?.page ?? {}, t = r?.test ?? {};
-  const steps: Step[] = (Array.isArray(p.steps) ? p.steps : []).map((s: any) => ({ title: str(s?.title), how: str(s?.how), text: str(s?.text), new_chat: s?.new_chat === true })).filter((s: Step) => s.text);
+  const steps: Step[] = (Array.isArray(p.steps) ? p.steps : []).map((s: any) => ({ title: str(s?.title).replace(/^\d+[.):]\s*/, ""), how: str(s?.how), text: str(s?.text), new_chat: s?.new_chat === true })).filter((s: Step) => s.text);
   return {
     page: {
       open: { h1: str(p.open?.h1), em: str(p.open?.em), sub: str(p.open?.sub), button: str(p.open?.button) || "Get the file" },
@@ -348,7 +348,7 @@ export async function makeGiveaway(itemId: string, note: string | null = null): 
       pages[test.source] ??= await readPage(spend, SOURCES[test.source].url);
       const run = isRules(page) ? await tryRules(spend, write, page, test.learn!, pages[test.source]) : await tryIt(spend, write, page, test, pages[test.source]);
       const c = await check(spend, judge, it, page, test, run, pages[test.source]);
-      page.example = { source: SOURCES[test.source].name, url: SOURCES[test.source].url, before: c.before, after: c.after, ...(test.planted.length ? { note: "We added false lines to the draft on purpose, to see if it would catch them." } : {}) };
+      page.example = { source: SOURCES[test.source].name, url: SOURCES[test.source].url, before: c.before, after: c.after, ...(test.planted.some((x) => norm(c.after).includes(norm(x).split(" ").slice(0, 4).join(" "))) ? { note: "We added false lines to the draft on purpose, to see if it would catch them." } : {}) };
       best = page;
       tests.push({ round: tried, at: now(), source: SOURCES[test.source].url, planted: test.planted, problems: c.problems, turns: run.sent.map((m, i) => ({ sent: m.split(pages[test.source]).join("[the page text]").slice(0, 2500), got: run.outputs[i].slice(0, 5000) })) });
       if (!c.problems.length) { status = "ready"; reason = ""; break; }
