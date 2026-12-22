@@ -8,7 +8,7 @@ import { safe } from "@/lib/safe";
 // 7.9: every change is written with who made it; the settings trigger logs old and new values.
 const SPEC_CAPS: Record<string, number> = { cap_linkedin_requests: 20, cap_x_follows: 20, cap_x_dms: 10 };
 const SWITCHES = ["email_paused", "content_paused", "send_desk_paused", "linkedin_notes_enabled", "pause_everything", "warmup_paused",
-  "batch_picker_enabled", "batch_research_enabled", "content_posting", "plan_pages_live", "pilot_emails_on"];
+  "batch_picker_enabled", "batch_research_enabled", "content_posting", "plan_pages_live", "pilot_emails_on", "loop_friday_on", "loop_posting_on"];
 const TEXTS = ["stripe_payment_link", "booking_link", "stay_payment_link"];
 
 async function put(key: string, value: unknown, by: string) {
@@ -22,6 +22,16 @@ async function setSwitchImpl(key: string, on: boolean) {
   if (key === "email_paused" && on === false) {
     const { data } = await db().from("settings").select("value").eq("key", "email1_opener").single();
     if (data?.value !== "media_team") throw new Error('Set the email 1 opener to "media_team" first.');
+  }
+  // The old daily posting and the weekly loop must never both be on: posts would double up.
+  if (on && key === "loop_posting_on") {
+    const { data } = await db().from("settings").select("key,value").in("key", ["content_posting", "content_paused"]);
+    const s = Object.fromEntries((data ?? []).map((r) => [r.key, r.value]));
+    if (s.content_posting === true && s.content_paused === false) throw new Error("Turn off the old Posting switch first, or posts could double up.");
+  }
+  if (on && key === "content_posting") {
+    const { data } = await db().from("settings").select("value").eq("key", "loop_posting_on").maybeSingle();
+    if (data?.value === true) throw new Error("Turn off Weekly posting first, or posts could double up.");
   }
   await put(key, on, by);
   revalidatePath("/settings");

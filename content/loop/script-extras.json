@@ -1,0 +1,21 @@
+{
+ "checker": {
+  "caption": "claude sounds just as sure when it's wrong as when it's right.\n\nso don't ask it to check itself in the same chat. give that job to a new one.\n\n1. collect the facts, with a link for each\n2. write, using only those facts\n3. open a new chat, and have it list every line the facts don't prove\n\nit still misses things sometimes, so read it before it goes out.\n\ncomment \"check\" and i'll send you all three prompts.",
+  "graphics": ["catch claude lying", "1. collect. no link, leave it blank", "2. write. only those facts", "3. check. find what isn't proven", "5 went in, 2 got stopped", "use a new chat for this one"],
+  "screens": ["two clean drafts side by side, then red lines on the bad one. make both yourself, no real company", "prompt 1 running, with the links showing", "opening a new chat and pasting prompt 3 with the facts and the draft", "the checker listing the lines it can't prove"],
+  "giveaway": "the three prompts: collect, write, check"
+ },
+ "once": {
+  "caption": "if you've fixed the same thing twice, the fix is living in the wrong place.\n\nopen claude code in your folder and paste this:\n\n\"when i correct you, add it to claude dot md as a rule, and tell me what you added.\"\n\nit reads that file every time you start. it can still slip sometimes, so keep the rules short.\n\ncomment \"once\" and i'll send you my starter file.",
+  "graphics": ["claude that learns", "new chat. it forgot", "one file: CLAUDE.md", "\"when i correct you, add it to claude dot md as a rule\"", "you complain. the file gets better"],
+  "screens": ["you type one correction, and the new rule appears in the file", "a new chat making the old mistake again", "CLAUDE.md open, with two or three real rules in it", "pasting the one line into claude code"],
+  "giveaway": "the starter CLAUDE.md file",
+  "note": "The caption and graphics are new, so read those closely."
+ },
+ "pick": {
+  "caption": "before you make anything, write one sentence: what does this have to do?\n\nthen give yourself ten minutes. whichever one does that best goes out.\n\ndelete the other nine.",
+  "graphics": ["pick one", "what does this have to do?"],
+  "screens": [],
+  "note": "The caption is new, so read that closely."
+ }
+}

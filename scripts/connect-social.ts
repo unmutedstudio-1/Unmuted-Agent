@@ -1,6 +1,6 @@
 // One-time sign-in for posting (section 13), run on Abhinav's computer after he approves connecting.
 //   npm run connect:linkedin    LinkedIn: post as Abhinav (scopes: openid profile w_member_social)
-//   npm run connect:x           X: post as @abhinavops (scopes: tweet.read tweet.write users.read offline.access)
+//   npm run connect:x           X: post as @abhinavops (scopes: tweet.read tweet.write users.read media.write offline.access)
 // Uses the old app's developer apps (keys copied into .env) and their registered callback addresses on
 // 127.0.0.1:8000, so the old app must be closed first. Tokens go to Supabase (oauth_tokens), never printed.
 import http from "node:http";
@@ -15,7 +15,7 @@ const verifier = randomBytes(48).toString("base64url");
 
 const url = provider === "x"
   ? `https://x.com/i/oauth2/authorize?${new URLSearchParams({ response_type: "code", client_id: env("X_CLIENT_ID"), redirect_uri: REDIRECT,
-      scope: "tweet.read tweet.write users.read offline.access", state, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" })}`
+      scope: "tweet.read tweet.write users.read media.write offline.access", state, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" })}`
   : `https://www.linkedin.com/oauth/v2/authorization?${new URLSearchParams({ response_type: "code", client_id: env("LINKEDIN_CLIENT_ID"), redirect_uri: REDIRECT,
       state, scope: "openid profile w_member_social" })}`;
 

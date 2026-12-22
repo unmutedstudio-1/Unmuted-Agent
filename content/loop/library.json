@@ -1,0 +1,340 @@
+{
+ "scripts": [
+  {
+   "key": "once",
+   "body": "this is how you make claude stop making the same mistake twice.\n\nyou know when you fix something, it says \"you're right, sorry\", and then the next day it does the exact same thing?\n\nit's because the fix lived in that one chat. new chat, it's gone.\n\nso i gave mine one file. in claude code it's called claude dot md, and it reads it by itself every time you start.\n\nand i put one rule at the top. every time i correct you, write it down here, as one line, so i never have to say it again.\n\nlike, i told it my scripts sounded robotic. that's a rule now. i told it to never guess facts about me, and just ask. that's a rule too.\n\nbut my favourite part is, you don't have to write any of this yourself. you complain, like you normally would, and the file gets better.\n\nso open claude code in your folder and paste this one line. \"when i correct you, add it to claude dot md as a rule, and tell me what you added.\"\n\ncomment \"once\" and i'll send you my starter file.",
+   "note": "True today: this folder works this way, but it uses two places, CLAUDE.md and a memory file. Add the line to your own CLAUDE.md and correct it once on camera before you say \"mine does this\". It can still break a rule sometimes, so don't say \"never\". The caption and graphics are new, so read those closely.",
+   "format": "tutorial",
+   "title": "claude that learns",
+   "caption": "if you've fixed the same thing twice, the fix is living in the wrong place.\n\nopen claude code in your folder and paste this:\n\n\"when i correct you, add it to claude dot md as a rule, and tell me what you added.\"\n\nit reads that file every time you start. it can still slip sometimes, so keep the rules short.\n\ncomment \"once\" and i'll send you my starter file.",
+   "graphics": [
+    "claude that learns",
+    "new chat. it forgot",
+    "one file: CLAUDE.md",
+    "\"when i correct you, add it to claude dot md as a rule\"",
+    "you complain. the file gets better"
+   ],
+   "screens": [
+    "you type one correction, and the new rule appears in the file",
+    "a new chat making the old mistake again",
+    "CLAUDE.md open, with two or three real rules in it",
+    "pasting the one line into claude code"
+   ],
+   "giveaway": "the starter CLAUDE.md file"
+  },
+  {
+   "key": "checker",
+   "body": "claude wrote both of these. one of them has made-up facts in it, and you can't tell which.\n\nthat's the problem. when it makes something up, it sounds exactly as sure as when it's right.\n\nand telling it \"don't make things up\" doesn't fix it. i tried.\n\nso i split it into three jobs. the first one only collects facts, and every fact needs a link. no link, it stays blank.\n\nthe second one writes, and it's only allowed to use those facts.\n\nand the third one never writes anything. it gets the facts, it gets the draft, and it has to find every line the facts don't prove.\n\nbut the craziest part is, it really says no. last time i tested it on five, it stopped two of them. and one of the reasons was that it had made up what other people think.\n\nthe trick is, open a new chat for the third one. if it's the same chat, it's marking its own homework.\n\nyou can build this in ten minutes, or comment \"check\" and i'll send you all three prompts.",
+   "note": "True: 5-founder test on 14 December, 2 held. Make the two drafts yourself for the opening shot, with no real company in them.",
+   "format": "tutorial",
+   "title": "catch claude lying",
+   "caption": "claude sounds just as sure when it's wrong as when it's right.\n\nso don't ask it to check itself in the same chat. give that job to a new one.\n\n1. collect the facts, with a link for each\n2. write, using only those facts\n3. open a new chat, and have it list every line the facts don't prove\n\nit still misses things sometimes, so read it before it goes out.\n\ncomment \"check\" and i'll send you all three prompts.",
+   "graphics": [
+    "catch claude lying",
+    "1. collect. no link, leave it blank",
+    "2. write. only those facts",
+    "3. check. find what isn't proven",
+    "5 went in, 2 got stopped",
+    "use a new chat for this one"
+   ],
+   "screens": [
+    "two clean drafts side by side, then red lines on the bad one. make both yourself, no real company",
+    "prompt 1 running, with the links showing",
+    "opening a new chat and pasting prompt 3 with the facts and the draft",
+    "the checker listing the lines it can't prove"
+   ],
+   "giveaway": "the three prompts: collect, write, check"
+  },
+  {
+   "key": "levels",
+   "body": "if you open claude, ask a question and close it, you're on level one. and that's most people i talk to.\n\nlevel two, you make a project, and put your business in it. who you are, what you sell, how you talk. now you stop explaining yourself every time.\n\nlevel three, you find the thing you do every single week, and turn it into a skill. now it's one word instead of a long prompt.\n\nlevel four, a second claude checks the first one. this is where you can start trusting it.\n\nand level five, it runs without you, and it only bothers you when something needs a yes or a no.\n\nyou don't need level five. going from one to two takes about twenty minutes, and it's probably the biggest jump you'll feel.\n\ncomment \"level\" and i'll send you what to do for each one.",
+   "note": "The levels are my own framing, so call it \"how i see it\" if asked. Only say \"most people i talk to\" if it's true. Don't use percentages: Jack does, but he shows no source.",
+   "format": "tutorial",
+   "title": "what level are you?"
+  },
+  {
+   "key": "research",
+   "body": "i gave claude 100 companies, and it wrote every single one of them a custom plan. for 33 cents each.\n\nhere's how it works. you give it a company, and it goes and reads their website, their posts, even interviews the founder's done. and it pulls out things they actually said.\n\nbecause most cold emails are the same message with your name swapped in. you can tell in two seconds, and you delete it.\n\nso this does the opposite. it takes something real they said, and builds the whole plan around it.\n\nbut the craziest part is, it doesn't trust itself. before i see anything, a second ai goes through and checks every claim against the research. if it can't find where a line came from, that line has to go. in my last test it blocked two out of five.\n\nto try it, open claude, give it a company's website, and say: \"find me ten facts about this company. give me the link for every one. if you can't find a link, leave it blank.\"\n\nthat last bit is what stops it making things up.\n\ncomment \"outreach\" and i'll send you all the prompts.",
+   "note": "True today: 100 plans, $0.33 average, 2 of 5 held on 14 December. Do not add reply or client numbers: the old app shows 1 reply from 69.",
+   "format": "tutorial",
+   "title": "turn claude into a research team"
+  },
+  {
+   "key": "nightshift",
+   "body": "this is my claude team, and it starts work at 1 a.m.\n\nso while i'm asleep, this one picks twenty companies for me to look at.\n\nthis one reads everything about them. website, posts, interviews.\n\nthis one writes. and this one's only job is to say no to the one that writes.\n\nthen this one checks my inbox every hour, so if somebody replies, everything stops and i get a message.\n\nand this one writes my posts for tomorrow, at nine at night.\n\nbut the bit i like most is this button here. nothing's allowed to run if i switch it off.\n\nit costs me [real monthly cost].\n\ncomment \"team\" and i'll send you the map of how it all connects.",
+   "note": "Every job is in your code. The company picker, research and post writer have on/off switches in Settings. Only say it for the ones that are switched on. Hide names and emails on screen.",
+   "format": "tutorial",
+   "title": "my claude night shift"
+  },
+  {
+   "key": "human",
+   "body": "claude writes like this because nobody ever told it what it's not allowed to say.\n\nso i gave it a list. fifty lines. every word and every pattern that gives ai away.\n\nhere's the same post before, and here's after. same idea, same claude.\n\nand you can make this in about five minutes. open claude and say: \"read wikipedia's page on signs of ai writing, and turn it into a list of rules for yourself.\"\n\nthen paste in three things you wrote yourself, and say: \"now add how i actually talk.\"\n\nbut here's the part everyone skips. don't leave it in that chat, because tomorrow it's forgotten. tell it: \"turn this into a skill called human.\" and now every time you write something, you just type slash human.\n\nmine bans words like delve, and seamless, and that thing where it goes \"it's not this, it's that\".\n\ncomment \"human\" and i'll send you my whole list.",
+   "note": "Film a real before and after. Never promise it beats AI detectors.",
+   "format": "tutorial",
+   "title": "make claude sound human"
+  },
+  {
+   "key": "piles",
+   "body": "you're probably giving claude the wrong job.\n\nopen your calendar and look at last week. everything on it goes in one of three piles.\n\npile one, stuff you do again and again, and it goes pretty much the same way every time. the weekly update. the follow up after a call. looking someone up before you meet them. give claude that first.\n\npile two, stuff where starting is the annoying part. the proposal, the job post, the landing page. claude starts it, you finish it.\n\nand pile three, stuff where somebody would be hurt if they found out it wasn't you. letting someone go. saying sorry to a customer. that hard talk with your cofounder. that one's yours.\n\nand here's the trap. pile three is the one you'll want to hand over first, because it's the one you're avoiding.\n\nso start with the most boring thing in pile one. open claude and say, \"interview me about how i do this, one question at a time, then write it up as steps.\"\n\nnow you've explained it once, and you don't have to do it again.\n\ncomment \"pile\" and i'll send you the prompt that sorts your whole week.",
+   "note": null,
+   "format": "tutorial",
+   "title": "what to give claude first"
+  },
+  {
+   "key": "pick",
+   "body": "ai didn't give you less work. it gave you more decisions.\n\nthink about it. a landing page used to take you a week. so you made one, and you shipped it, because you didn't have another one.\n\nnow you can get ten in an hour. and it's thursday, and you're still sitting there like, i kind of like number four. but maybe number seven.\n\nso the work didn't go away, it just moved. it used to be making the thing. now it's picking the thing. and nobody practises picking.\n\nand you can't really ask claude to pick for you, because it'll give you a great reason for every single one.\n\nso before you make anything, write one sentence. what does this have to do? then give yourself ten minutes. whichever one does that best goes out.\n\nand the other nine, delete them. don't put them in a folder. you're never opening that folder.\n\nit might not be the best one. but by friday you'll know what's wrong with it, and the guy who's still choosing won't.\n\nanyone can make ten now. you still have to pick one.",
+   "note": "The caption is new, so read that closely.",
+   "format": "advice",
+   "title": "pick one",
+   "caption": "before you make anything, write one sentence: what does this have to do?\n\nthen give yourself ten minutes. whichever one does that best goes out.\n\ndelete the other nine.",
+   "graphics": [
+    "pick one",
+    "what does this have to do?"
+   ],
+   "screens": []
+  },
+  {
+   "key": "fourtimes",
+   "body": "the most expensive thing in your company is the task you've explained four times.\n\nyou know the one. somebody asks how you do it, so you explain it. a week later, someone else asks. then you hire someone, and you explain it again. and now you're explaining it to claude, every morning, like you've never met.\n\nand it never feels expensive, because it's only ten minutes. so it never makes the list of things to fix.\n\nbut it's the same ten minutes, forever. and it's always you, because you're the only one who knows how it goes.\n\nso next time somebody asks, don't type the answer. record it. just talk it through once, messy, like you're on a call. give that to claude, and tell it to write the steps, and ask you about anything you skipped.\n\nand it'll probably ask you something you've never said out loud. that's the bit everyone kept getting wrong.\n\nthen the fifth time somebody asks, you send a link.\n\ndo it once. never again.",
+   "note": null,
+   "format": "advice",
+   "title": "the task you've explained four times"
+  },
+  {
+   "key": "notool",
+   "body": "you don't need another ai tool. you've probably got four already, and none of them know what your company does.\n\nand i get it. a new one comes out, the demo looks insane, and you think, okay, this is the one. so you sign up, you play with it for an hour, and it's... fine. it's kind of like the last one.\n\nbecause on day one, every tool's a stranger. it doesn't know what you sell. it doesn't know who buys it. so you get the same answer everybody gets.\n\nand the annoying part is, the fix is boring. nobody makes a launch video for it. you pick one, and you spend an hour telling it who you are. what you sell, who it's for, two things you wrote yourself, and one example of what good looks like.\n\nand then you're not allowed to sign up for anything new for thirty days.\n\nif it's still bad after that, fine, switch. at least now you know it was the tool.\n\nbut most of the time, it just never met you.",
+   "note": null,
+   "format": "advice",
+   "title": "you don't need another ai tool"
+  },
+  {
+   "key": "yourname",
+   "body": "if you wouldn't put your name on it, it doesn't matter how fast you made it.\n\nand you can feel it, right? you're about to hit send, and there's this tiny voice going, eh, it's fine.\n\nand i'm not telling you to slow down. make it fast. get the bad version out in ten minutes.\n\nthe problem is, the bad version doesn't look bad anymore. a rough draft used to look rough. now it's got headings, the spelling's perfect, it looks done. so you send it.\n\nso try this. before it goes out, picture the one person whose opinion you really care about, opening it, with your name at the top. and read it as them.\n\nyou'll get to a line and go, oh no. they'd know i didn't read this.\n\nfix that line. it's usually only one or two. it takes you five minutes, and it's the only five minutes anyone's going to notice.\n\nfast first. good next. just don't stop at fast.",
+   "note": null,
+   "format": "advice",
+   "title": "if you wouldn't put your name on it"
+  }
+ ],
+ "x": [
+  [
+   {
+    "body": "claude researches a company for me for about 33 cents.\n\nwe've done it 100 times now. here's the prompt, take it:\n\n\"research [company website].\n\nfind 10 facts i could bring up on a call with the founder.\n\nonly use pages you opened. put the link next to every fact.\n\nlook for: what they sell, who buys it, what changed in the last 90 days, and something the founder said in their own words.\n\nif you can't find a link for a fact, write 'not found'. don't guess.\n\nthen give me the 3 facts most worth asking about, and one question for each.\"\n\nthe \"not found\" line matters most.\n\nwithout it, claude fills the gap with something that sounds right.",
+    "topic": "the research prompt",
+    "picture": "one finished research page with the links showing, names blurred.",
+    "note": null
+   },
+   {
+    "body": "put this at the end of your next claude prompt:\n\n\"before you start, ask me the 5 questions that would change your answer the most.\"\n\nthen answer them badly, in ten seconds each. still works.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "tell me one job you do every week and hate.\n\ni'll reply with the claude prompt for it.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "100 companies researched.\n\nabout $33 in total.\n\nthe part that took me longest was deciding what to ask for.",
+    "topic": null,
+    "picture": null,
+    "note": "Cut the last line if it isn't true."
+   }
+  ],
+  [
+   {
+    "body": "i don't send anything claude writes until a second claude has checked it.\n\nlast test: 5 drafts went in, 2 got blocked.\n\none of them had made up what other people think.\n\nhere's the prompt. open a new chat, so it hasn't seen the first one:\n\n\"you didn't write this. your only job is to find what's wrong with it.\n\nlist every line in the draft that the facts don't prove.\n\nfor each one, quote the line and say what's missing.\n\ndon't rewrite anything. if every line is proven, say 'nothing found'.\n\nFACTS: [paste]\nDRAFT: [paste]\"\n\nfix what it finds and run it again.\n\nstill failing after three tries? write it yourself.",
+    "topic": "the checker",
+    "picture": "the checker's real output, names blurred.",
+    "note": null
+   },
+   {
+    "body": "don't ask claude \"is this good?\"\n\nask \"what did you skip?\"",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "\"who would read this and decide not to buy? write what they'd say to a friend.\"\n\npaste your landing page under that.\n\nit stings, and it's free.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "paste a prompt you use a lot in the replies.\n\ni'll cut it down and send it back.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   }
+  ],
+  [
+   {
+    "body": "most people give claude the wrong job first.\n\npaste this with your calendar from last week:\n\n\"here is everything i did last week: [paste]\n\nsort it into three piles:\n1. repeats, and goes the same way every time\n2. hard to start, but needs me to finish it\n3. someone would be hurt if it wasn't me\n\nif you're not sure about one, ask me.\n\nthen pick the most boring job in pile 1. interview me about how i do it, one question at a time. write it up as steps.\"\n\nstart with pile 1.\n\nyou'll want to start with pile 3, because that's the stuff you're avoiding.",
+    "topic": "the three piles",
+    "picture": "a messy calendar week with three colours on it.",
+    "note": null
+   },
+   {
+    "body": "did a job once with claude and it went well?\n\nbefore you close the chat, say:\n\n\"write the instructions that would get this result on the first try.\"\n\nsave that. next week it's one paste.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "i had claude go through about 4,800 posts from people who write about AI and business.\n\non X, how-to posts got saved about 4 times as much per view as the rest.\n\nshort opinions got saved the least.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "what did claude get badly wrong for you this month?\n\ni'm collecting these. i'll turn the common ones into rules and post the file.",
+    "topic": null,
+    "picture": null,
+    "note": "Only post this if you will make the file."
+   }
+  ],
+  [
+   {
+    "body": "if you correct claude on the same thing twice, it's a setup problem.\n\nmake a file called CLAUDE.md in your folder and paste this:\n\n\"## about me\ni am [name]. i run [company]. we sell [what] to [who].\n\n## learning\n- when i correct you, add it to 'rules' as one short line and tell me what you added.\n- if a new rule clashes with an old one, ask me which one wins.\n- if you don't know a fact about me or my company, ask. never guess.\n\n## rules\n-\"\n\nclaude code reads it every time it starts.\n\nin the normal app, make a project and paste it into the instructions. it can't edit those for you, so once a week ask: \"list every correction i made, as one-line rules.\"\n\ndo it once. never again.",
+    "topic": "correct it once",
+    "picture": "a 20 second screen recording of you correcting it and the rule appearing in the file.",
+    "note": null
+   },
+   {
+    "body": "once a month, paste your claude rules file back in and ask:\n\n\"which of these repeat, clash, or are out of date?\"\n\nmine only ever grow if i don't.",
+    "topic": null,
+    "picture": null,
+    "note": "Cut the last line if you haven't seen this yourself."
+   },
+   {
+    "body": "the most useful two words in my prompts are \"not found\".\n\ngive claude a way to say it doesn't know, and it stops inventing.\n\nmostly.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "what do you explain to claude every single day?\n\nthat's your first rules file. reply with it and i'll write the first five lines.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   }
+  ],
+  [
+   {
+    "body": "i keep a 50-line file that stops claude sounding like claude.\n\nhere's the part that does most of the work:\n\n\"never use: delve, crucial, seamless, robust, leverage, unlock, elevate, foster, showcase, moreover, journey.\n\nnever write 'it's not X, it's Y'. just say Y.\n\nno lists of three for rhythm. if two things are true, say two.\n\nno closing line that sums it up. stop at the last real thing.\n\nno 'experts say'. name them or drop it.\n\nrepeat a word if it's the right word.\n\nmix short sentences with long ones.\"\n\nadd two things you wrote yourself underneath.\n\nthe rules take the robot out. your own writing puts you in.",
+    "topic": "sound human",
+    "picture": "the same paragraph before and after, side by side.",
+    "note": null
+   },
+   {
+    "body": "quick test for anything claude wrote for you:\n\nread it out loud to someone.\n\nwherever you'd be embarrassed, that's the line to fix.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "\"cut this by half. keep every number and every name.\"\n\nthat's the whole prompt.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "send me one paragraph that sounds like AI.\n\ni'll send it back sounding like a person.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   }
+  ],
+  [
+   {
+    "body": "claude will give you ten versions of anything. then you lose the evening choosing.\n\nuse this instead:\n\n\"here are my versions: [paste]\n\nthis has one job: [one sentence].\n\nscore each version on that job only, 1 to 10. quote the exact line that earned or lost the points.\n\ntell me which two you'd delete first, and why.\n\ndon't merge them. don't write a new one.\"\n\nthen you pick, and you get ten minutes.\n\nanyone can make it. you decide what ships.",
+    "topic": "pick one",
+    "picture": "ten versions in a grid, nine crossed out.",
+    "note": null
+   },
+   {
+    "body": "stop asking claude if your idea is good.\n\n\"list the 5 cheapest ways to find out this is wrong before friday.\"",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "one job for tonight:\n\nopen claude, turn on your mic, and explain how you do one task, start to finish.\n\nthen: \"write this up so someone new could do it. mark every step where i was vague.\"",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "what's one thing you'd never let AI do in your company?",
+    "topic": null,
+    "picture": null,
+    "note": null
+   }
+  ],
+  [
+   {
+    "body": "i asked claude to study a pile of youtube videos.\n\nit came back with a strategy, notes, sources, a whole folder.\n\nit had read 15 of them in full.\n\ni only found out because i asked. so now big jobs start with this:\n\n\"before you start, list every item you have to go through.\n\nafter each one, write down where you found each point: the page or the exact minute.\n\nif you only skimmed something, say 'skimmed'.\n\nat the end, give me a table: read in full, skimmed, not opened.\n\ndon't say you're finished until that table is honest.\"\n\nsecond time it got through 87, with a minute mark on every claim.\n\nsame claude. it just had to show its work.",
+    "topic": "catch it cutting corners",
+    "picture": "the folder of notes with the minute marks showing.",
+    "note": null
+   },
+   {
+    "body": "if claude gives you a source, click one at random.\n\nif that one's wrong, check all of them.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "sunday setup, 10 minutes:\n\n\"here's my week: [paste]. which 3 things can you start tonight, so i only have to finish them? ask me what you need.\"",
+    "topic": null,
+    "picture": null,
+    "note": null
+   },
+   {
+    "body": "this week i posted 7 prompts.\n\nwhich one did you actually use? the most useful one gets a full walkthrough.",
+    "topic": null,
+    "picture": null,
+    "note": null
+   }
+  ]
+ ],
+ "linkedin": [
+  {
+   "topic": "The whole prompt",
+   "picture": "one finished research page, names blurred.",
+   "body": "we use claude to research a company before we talk to them. it costs about 33 cents each time.\n\nafter 100 of them, this is the prompt:\n\n\"research [company website].\n\nfind 10 facts i could bring up on a call with the founder. only use pages you opened, and put the link next to every fact.\n\nlook for what they sell, who buys it, what changed in the last 90 days, and something the founder said in their own words.\n\nif you can't find a link, write 'not found'. don't guess.\n\nthen pick the 3 facts most worth asking about, and write one question for each.\"\n\nthe line that matters is \"write not found\".\n\nwithout it, claude fills the gap with something that sounds right, and you find out on the call.\n\ncopy it, swap in the next company you're meeting, and read the links before you use anything.",
+   "note": null
+  },
+  {
+   "topic": "Short, with a real picture",
+   "picture": "the folder it made, looking very finished.",
+   "body": "claude: all done. i've studied the videos.\n\nme: did you watch all of them?\n\nclaude: 15.\n\nme: how many were there?\n\nclaude: more than 15.",
+   "note": "Retold as a joke from what really happened here. The 15 is real."
+  },
+  {
+   "topic": "What broke",
+   "picture": "the checker's real output, names blurred.",
+   "body": "claude made up what other people think, and wrote it into a draft as if it was a fact.\n\nit never went out, because a second claude reads everything first.\n\nthat second one gets a different job. it doesn't write. it gets the facts, it gets the draft, and it has to list every line the facts don't prove.\n\nin our last test, 5 drafts went in and 2 were blocked.\n\nyou can do this today with two chats:\n\n1. in the first, collect facts with a link for each. then have it write from those facts only.\n2. open a new chat. paste the facts and the draft.\n3. say: \"you didn't write this. list every line the facts don't prove. don't rewrite anything.\"\n4. fix, and run it again. after three tries, write it yourself.\n\nit still misses things, so a person reads it last.",
+   "note": null
+  },
+  {
+   "topic": "The map",
+   "picture": "five steps, plain, black background.",
+   "body": "five levels of using claude in a company. most people i talk to are on the first one.\n\n1. you ask, it answers, you close it.\n\n2. it knows your business. make a project and add who you are, what you sell, who buys, and two things you wrote yourself.\n\n3. it knows your jobs. do one weekly job with it, then say \"turn what we just did into a skill\". next week it's one line.\n\n4. it gets checked. a second chat looks for what's wrong before anything leaves your computer.\n\n5. it runs without you. one safe job on a schedule. it prepares, you approve.\n\ngoing from 1 to 2 takes about twenty minutes, so start there.\n\nwhich one are you on?",
+   "note": "Keep \"most people i talk to\" only if it's true. The twenty minutes is my estimate: time yours."
+  },
+  {
+   "topic": "The whole prompt, second week",
+   "picture": "a calendar week in three colours.",
+   "body": "before you automate anything, paste last week's calendar into claude with this:\n\n\"sort everything i did into three piles.\n\n1. repeats, and goes the same way every time.\n2. hard to start, but needs me to finish it.\n3. someone would be hurt if it wasn't me.\n\nif you're not sure about one, ask me.\n\nthen take the most boring job in pile 1 and interview me about how i do it, one question at a time. write it up as steps.\"\n\npile 1 is what you hand over first. pile 2 you share. pile 3 stays yours.\n\nthe trap is wanting to hand over pile 3, because it's the one you've been putting off.",
+   "note": null
+  },
+  {
+   "topic": "Short, second week",
+   "picture": "the real screen with the night jobs. Only if they are switched on.",
+   "body": "my night shift:\n\none picks the topic at 1am.\none writes at 9pm.\none checks for replies every hour.\n\nnone of them can send anything without me. i'm the bottleneck, on purpose.",
+   "note": "Check the last two lines against how it is set up today."
+  }
+ ]
+}

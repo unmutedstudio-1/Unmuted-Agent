@@ -6,9 +6,11 @@ import ModeToggle from "./ModeToggle";
 import { Wordmark } from "./ui";
 
 // The dashboard menu: down the left on a computer, a top bar with a menu on a phone.
-export type NavKey = "today" | "desk" | "contacted" | "replies" | "review" | "pilots" | "settings";
+export type NavKey = "today" | "week" | "giveaways" | "desk" | "contacted" | "replies" | "review" | "pilots" | "settings";
 const ITEMS: { key: NavKey; href: string; label: string }[] = [
   { key: "today", href: "/today", label: "Today" },
+  { key: "week", href: "/week", label: "This week" },
+  { key: "giveaways", href: "/giveaways", label: "Giveaways" },
   { key: "desk", href: "/desk", label: "Send Desk" },
   { key: "contacted", href: "/contacted", label: "Contacted" },
   { key: "replies", href: "/replies", label: "Replies" },

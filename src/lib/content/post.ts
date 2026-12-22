@@ -34,10 +34,25 @@ export async function xAccessToken(): Promise<string> {
   return j.access_token;
 }
 
-/** Posts text to X. Returns the post id. */
-export async function postToX(text: string): Promise<string> {
+export type Picture = { bytes: Uint8Array<ArrayBuffer>; type: string };
+
+async function uploadToX(at: string, pic: Picture): Promise<string> {
+  const form = new FormData();
+  form.set("media", new Blob([pic.bytes], { type: pic.type }));
+  form.set("media_category", "tweet_image");
+  form.set("media_type", pic.type);
+  const r = await fetch(`${X_API}/2/media/upload`, { method: "POST", headers: { Authorization: `Bearer ${at}` }, body: form });
+  const j = (await r.json().catch(() => ({}))) as any;
+  if (r.status === 403 || r.status === 401) throw new PostError("The X sign-in isn't allowed to send pictures yet. Connect X again.");
+  if (!r.ok || !j?.data?.id) throw new PostError(`X refused the picture (${r.status}): ${String(j?.detail ?? j?.title ?? JSON.stringify(j?.errors ?? j)).slice(0, 200)}`);
+  return String(j.data.id);
+}
+
+/** Posts text to X, with one picture if given. Returns the post id. */
+export async function postToX(text: string, pic?: Picture): Promise<string> {
   const at = await xAccessToken();
-  const r = await fetch(`${X_API}/2/tweets`, { method: "POST", headers: { Authorization: `Bearer ${at}`, "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+  const media = pic ? { media: { media_ids: [await uploadToX(at, pic)] } } : {};
+  const r = await fetch(`${X_API}/2/tweets`, { method: "POST", headers: { Authorization: `Bearer ${at}`, "Content-Type": "application/json" }, body: JSON.stringify({ text, ...media }) });
   const j = (await r.json().catch(() => ({}))) as any;
   if (!r.ok || !j?.data?.id) throw new PostError(`X refused the post (${r.status}): ${String(j?.detail ?? j?.title ?? JSON.stringify(j?.errors ?? j)).slice(0, 200)}`);
   return String(j.data.id);
@@ -56,11 +71,32 @@ function liVersions(): string[] {
   return [...(saved ? [saved] : []), ...out.filter((v) => v !== saved)];
 }
 
-/** Posts text to LinkedIn as Abhinav. Returns the post URN. */
-export async function postToLinkedIn(text: string): Promise<string> {
+/** Puts a picture on LinkedIn and returns its URN: ask for an upload address, then send the file there. */
+async function uploadToLinkedIn(t: any, pic: Picture): Promise<string> {
+  let last = "";
+  for (const v of liVersions()) {
+    const r = await fetch(`${LI_API}/rest/images?action=initializeUpload`, { method: "POST", body: JSON.stringify({ initializeUploadRequest: { owner: t.account_id } }),
+      headers: { Authorization: `Bearer ${t.access_token}`, "Content-Type": "application/json", "X-Restli-Protocol-Version": "2.0.0", "LinkedIn-Version": v } });
+    if (r.ok) {
+      const { uploadUrl, image } = ((await r.json()) as any).value ?? {};
+      if (!uploadUrl || !image) throw new PostError("LinkedIn gave no address for the picture.");
+      const up = await fetch(uploadUrl, { method: "PUT", headers: { Authorization: `Bearer ${t.access_token}`, "Content-Type": pic.type }, body: pic.bytes });
+      if (!up.ok) throw new PostError(`LinkedIn refused the picture (${up.status}).`);
+      return String(image);
+    }
+    last = `${r.status} ${(await r.text().catch(() => "")).slice(0, 200)}`;
+    if (!(r.status === 426 || /version/i.test(last))) break;
+  }
+  throw new PostError(`LinkedIn refused the picture: ${last}`);
+}
+
+/** Posts text to LinkedIn as Abhinav, with one picture if given. Returns the post URN. */
+export async function postToLinkedIn(text: string, pic?: Picture): Promise<string> {
   const t = await token("linkedin");
   if (t.expires_at && Date.parse(t.expires_at) < Date.now()) throw new PostError("The LinkedIn sign-in ran out. Run npm run connect:linkedin again.");
+  const image = pic ? await uploadToLinkedIn(t, pic) : null;
   const body = JSON.stringify({
+    ...(image ? { content: { media: { id: image } } } : {}),
     author: t.account_id, commentary: liEscape(text), visibility: "PUBLIC",
     distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
     lifecycleState: "PUBLISHED", isReshareDisabledByAuthor: false,

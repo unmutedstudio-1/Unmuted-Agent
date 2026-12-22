@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "trigger.config.ts"]
+  "include": ["src/**/*.ts", "web/lib/loop-rules.ts", "scripts/**/*.ts", "trigger.config.ts"]
 }
