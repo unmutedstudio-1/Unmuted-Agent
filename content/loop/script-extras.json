@@ -1,21 +1,93 @@
 {
  "checker": {
   "caption": "claude sounds just as sure when it's wrong as when it's right.\n\nso don't ask it to check itself in the same chat. give that job to a new one.\n\n1. collect the facts, with a link for each\n2. write, using only those facts\n3. open a new chat, and have it list every line the facts don't prove\n\nit still misses things sometimes, so read it before it goes out.\n\ncomment \"check\" and i'll send you all three prompts.",
-  "graphics": ["catch claude lying", "1. collect. no link, leave it blank", "2. write. only those facts", "3. check. find what isn't proven", "5 went in, 2 got stopped", "use a new chat for this one"],
-  "screens": ["two clean drafts side by side, then red lines on the bad one. make both yourself, no real company", "prompt 1 running, with the links showing", "opening a new chat and pasting prompt 3 with the facts and the draft", "the checker listing the lines it can't prove"],
+  "graphics": [
+   "catch claude lying",
+   "1. collect. no link, leave it blank",
+   "2. write. only those facts",
+   "3. check. find what isn't proven",
+   "5 went in, 2 got stopped",
+   "use a new chat for this one"
+  ],
+  "screens": [
+   "two clean drafts side by side, then red lines on the bad one. make both yourself, no real company",
+   "prompt 1 running, with the links showing",
+   "opening a new chat and pasting prompt 3 with the facts and the draft",
+   "the checker listing the lines it can't prove"
+  ],
   "giveaway": "the three prompts: collect, write, check"
  },
  "once": {
   "caption": "if you've fixed the same thing twice, the fix is living in the wrong place.\n\nopen claude code in your folder and paste this:\n\n\"when i correct you, add it to claude dot md as a rule, and tell me what you added.\"\n\nit reads that file every time you start. it can still slip sometimes, so keep the rules short.\n\ncomment \"once\" and i'll send you my starter file.",
-  "graphics": ["claude that learns", "new chat. it forgot", "one file: CLAUDE.md", "\"when i correct you, add it to claude dot md as a rule\"", "you complain. the file gets better"],
-  "screens": ["you type one correction, and the new rule appears in the file", "a new chat making the old mistake again", "CLAUDE.md open, with two or three real rules in it", "pasting the one line into claude code"],
+  "graphics": [
+   "claude that learns",
+   "new chat. it forgot",
+   "one file: CLAUDE.md",
+   "\"when i correct you, add it to claude dot md as a rule\"",
+   "you complain. the file gets better"
+  ],
+  "screens": [
+   "you type one correction, and the new rule appears in the file",
+   "a new chat making the old mistake again",
+   "CLAUDE.md open, with two or three real rules in it",
+   "pasting the one line into claude code"
+  ],
   "giveaway": "the starter CLAUDE.md file",
   "note": "The caption and graphics are new, so read those closely."
  },
  "pick": {
   "caption": "before you make anything, write one sentence: what does this have to do?\n\nthen give yourself ten minutes. whichever one does that best goes out.\n\ndelete the other nine.",
-  "graphics": ["pick one", "what does this have to do?"],
+  "graphics": [
+   "pick one",
+   "what does this have to do?"
+  ],
   "screens": [],
   "note": "The caption is new, so read that closely."
+ },
+ "levels": {
+  "caption": "five levels of using claude, and the one move that gets you up each one.\n\nlevel 1: you ask it things. open, ask, close. fix: stop starting from zero.\n\nlevel 2: it knows your business. make a project and paste this into its instructions: \"i'm [name], i run [company]. we sell [what] to [who]. here is how i talk: [3 lines i wrote]. never guess facts about me or the business. if you need one, ask me.\" going from one to two takes about twenty minutes (an estimate).\n\nlevel 3: it knows your jobs. pick the one thing you do every week, write the steps once, save it as a skill. now it's one word instead of a long prompt.\n\nlevel 4: it gets checked. give a second claude the facts and the draft, and ask it to list every line the facts don't prove.\n\nlevel 5: it runs without you, and only pings you for a yes or a no. you don't need this one yet.\n\ncomment \"level\" and i'll send you what to do for each one.",
+  "graphics": [
+   "level 1: you ask it things",
+   "level 2: it knows your business",
+   "level 3: it knows your jobs",
+   "level 4: it gets checked",
+   "level 5: it runs without you",
+   "one to two: about 20 minutes"
+  ],
+  "screens": [
+   "claude open on a blank chat, one question typed and sent, then the window closed",
+   "a claude project with the business instructions pasted into the instructions box",
+   "a skill file for one weekly job, shown being called by a single word",
+   "a second claude chat with the facts and a draft pasted in, listing the lines the facts don't prove"
+  ],
+  "giveaway": "a short guide called 'the five levels of claude', one page per level: what it looks like, the one thing to do to reach it, and a paste-ready prompt for each. level 2 is the project instructions template (name, company, what you sell, who to, how you talk, never guess facts, ask instead). level 3 is a template for turning one weekly job into a skill. level 4 is the checker prompt (facts plus draft in, every unproven line out). level 5 is a short note on when to let it run and the rule that it only asks you for a yes or a no.",
+  "note": "The caption and graphics are new, so read those closely."
+ },
+ "piles": {
+  "caption": "most founders hand claude the wrong job first. here's how to pick the right one.\n\nlook at last week's calendar. put every item in one of three piles:\n\n1. repeats and goes the same way every time (weekly update, follow up after a call, looking someone up before a meeting). give claude this first.\n2. hard to start but you finish it (proposal, job post, landing page). claude starts, you finish.\n3. someone would be hurt if it wasn't you (letting someone go, apologizing to a customer, the hard talk with your cofounder). this one stays yours.\n\nthe trap: pile three is the one you'll want to hand over first, because it's the one you're avoiding.\n\nstart with the most boring thing in pile one. open claude and paste this:\n\n\"interview me about how i do this, one question at a time, then write it up as steps.\"\n\nnow you've got the steps written down. save them, and paste them in next time so you don't have to explain it again.\n\ncomment \"pile\" and i'll send you the prompt that sorts your whole week.",
+  "graphics": [
+   "look at last week's calendar",
+   "pile 1: repeats the same way",
+   "pile 2: hard to start, you finish",
+   "pile 3: someone would be hurt",
+   "start with the most boring one"
+  ],
+  "screens": [
+   "a calendar view of a week with a few events, the screen recording slowly scrolling through it",
+   "a blank note with three headings typed out: repeats, hard to start, only you, with example items sorted under them",
+   "a new claude chat where the interview prompt is pasted and sent",
+   "claude's first question appearing, then the finished steps written up at the end of the chat"
+  ],
+  "giveaway": "A short prompt to paste into Claude that sorts your whole week. You paste in last week's calendar (or a list of what you did), and Claude puts each item into one of three piles: repeats and goes the same way every time, hard to start but you finish it, and someone would be hurt if it wasn't you. It then picks the most boring item from pile one and starts the interview: one question at a time about how you do it, ending with the whole thing written up as steps.",
+  "note": "The caption and graphics are new, so read those closely."
+ },
+ "fourtimes": {
+  "caption": "the most expensive task in your company is the one you've explained four times.\nrecord yourself talking it through once, messy, like a call.\ngive it to claude and tell it to ask you about anything you skipped.\nthe fifth time someone asks, you send a link.",
+  "graphics": [
+   "title card: the task you've explained four times",
+   "text card: record it once. tell claude to write the steps and ask what you skipped."
+  ],
+  "screens": [],
+  "note": "The caption and graphics are new, so read those closely."
  }
 }
