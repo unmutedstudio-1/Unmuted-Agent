@@ -17,7 +17,7 @@ const jobs = { ...base, ...keys, LOCAL_SUPABASE_DATA: `${root}/.local-db`, SUPAB
 const web = { ...base, PORT, NEXT_PUBLIC_SUPABASE_URL: DB, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local", SUPABASE_SERVICE_ROLE_KEY: "local", OWNER_EMAIL: "preview@example.test", TRIGGER_SECRET_KEY: "local", TRIGGER_API_URL: DB };
 const kids = [
   spawn(process.execPath, ["scripts/dev/local-supabase.mjs"], { cwd: root, env: jobs, stdio: "inherit" }),
-  spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", PORT], { cwd: `${root}/web`, env: web, stdio: "inherit" }),
+  spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "localhost", "-p", PORT], { cwd: `${root}/web`, env: web, stdio: "inherit" }),
 ];
 const stop = () => { kids.forEach((k) => k.kill()); process.exit(); };
 kids.forEach((k) => k.on("exit", stop)); process.on("SIGINT", stop); process.on("SIGTERM", stop);

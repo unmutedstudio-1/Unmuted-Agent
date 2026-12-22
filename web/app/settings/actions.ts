@@ -27,7 +27,11 @@ async function setSwitchImpl(key: string, on: boolean) {
   if (on && key === "loop_posting_on") {
     const { data } = await db().from("settings").select("key,value").in("key", ["content_posting", "content_paused"]);
     const s = Object.fromEntries((data ?? []).map((r) => [r.key, r.value]));
-    if (s.content_posting === true && s.content_paused === false) throw new Error("Turn off the old Posting switch first, or posts could double up.");
+    if (s.content_posting === true && s.content_paused === false) throw new Error("Turn off Old daily posting first, or posts could double up.");
+  }
+  if (!on && key === "content_paused") {
+    const { data } = await db().from("settings").select("key,value").in("key", ["content_posting", "loop_posting_on"]);
+    if (data?.length === 2 && data.every((r) => r.value === true)) throw new Error("Turn off Old daily posting first, or posts could double up.");
   }
   if (on && key === "content_posting") {
     const { data } = await db().from("settings").select("value").eq("key", "loop_posting_on").maybeSingle();

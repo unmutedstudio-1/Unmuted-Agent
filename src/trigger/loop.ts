@@ -19,7 +19,7 @@ export const loopRewrite = task({ id: "loop-rewrite", ...small, run: async (p: {
 export const loopGiveaway = task({ id: "loop-giveaway", ...small, queue: { concurrencyLimit: 2 }, run: async (p: { id: string; note?: string | null }) => makeGiveaway(p.id, p.note ?? null) });
 
 export const loopFriday = schedules.task({
-  id: "loop-friday", ...small,
+  id: "loop-friday", ...small, maxDuration: 3500,
   cron: { pattern: "0 7 * * 5", timezone: "Asia/Kolkata" },
   run: async () => {
     const s = await getSettings();

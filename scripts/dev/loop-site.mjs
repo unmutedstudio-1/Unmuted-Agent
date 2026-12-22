@@ -6,5 +6,5 @@ import { fileURLToPath } from "node:url";
 const DB = "http://127.0.0.1:54330", site = resolve(dirname(fileURLToPath(import.meta.url)), "../../../Unmuted-website-loop");
 const token = (await (await fetch(`${DB}/rest/v1/app_secrets?select=value&name=eq.pilot_writer_token`)).json())[0].value;
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/SUPABASE|TRIGGER|PILOT|STRIPE|TELEGRAM/.test(k)));
-const kid = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--webpack", "-p", "3320"], { cwd: site, stdio: "inherit", env: { ...env, LOOP_TEST_DB: DB, LOOP_TEST_TOKEN: token } });
+const kid = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--webpack", "-H", "localhost", "-p", "3320"], { cwd: site, stdio: "inherit", env: { ...env, LOOP_TEST_DB: DB, LOOP_TEST_TOKEN: token } });
 kid.on("exit", () => process.exit()); for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { kid.kill(); process.exit(); });

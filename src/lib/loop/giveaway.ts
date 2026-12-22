@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { chat, chatJson } from "../llm";
 import { Spend, SpendCapReached, FIRECRAWL_USD_PER_PAGE } from "../spend";
 import { env, getSettings, insertRows, selectRows, updateRows } from "../supabase";
+import TESTED from "../../../content/loop/files.json";
 import { BASES } from "./bases";
 import { VOICE } from "./voice";
 
@@ -15,12 +16,15 @@ export type Page = {
   open: { h1: string; em: string; sub: string; button: string };
   fields: Field[]; steps: Step[]; after: string;
   skill: { path: string; say: string; text: string } | null;
-  example: { source: string; url: string; before: string; after: string } | null;
+  example: { source: string; url: string; before: string; after: string; note?: string } | null;
   misses: string;
 };
 /** One message in the test. The code makes these from the page's own steps, so no step can be skipped. */
 type Turn = { step: number; new_chat: boolean; send: string; fill: Record<string, string> };
-type Test = { source: string; values: Record<string, string>; turns: Turn[]; planted: string[]; naive: string };
+/** For a CLAUDE.md file: one small job, one correction, then the same kind of job in a new chat. */
+type Learn = { fill: Record<string, string>; task: string; fix: string; again: string };
+type Test = { source: string; values: Record<string, string>; turns: Turn[]; planted: string[]; naive: string; learn?: Learn };
+const isRules = (p: Page) => p.skill?.path === "CLAUDE.md";
 
 /** Real public pages the files are tried on. Never client data. */
 export const SOURCES: Record<string, { url: string; name: string; what: string }> = {
@@ -64,6 +68,7 @@ function readPlan(r: any): { page: Page; test: Test } {
           ...(Array.isArray(u.replies) ? u.replies : []).slice(0, 4).map(str).filter(Boolean).map((send: string) => ({ step: k, new_chat: false, send, fill: {} }))];
       }),
       planted: (Array.isArray(t.planted) ? t.planted : []).map(str).filter(Boolean), naive: str(t.naive),
+      ...(t.learn && typeof t.learn === "object" ? { learn: { fill: Object.fromEntries(Object.entries(t.learn.fill && typeof t.learn.fill === "object" ? t.learn.fill : {}).map(([a, b]) => [a, str(b)])), task: str(t.learn.task), fix: str(t.learn.fix), again: str(t.learn.again) } } : {}),
     },
   };
 }
@@ -88,33 +93,96 @@ export function pageProblems(page: Page, test: Test, word: string): string[] {
     if (!/^---\nname: [a-z0-9-]+\ndescription: .+\n---\n/.test(page.skill.text) && /SKILL\.md$/.test(page.skill.path)) out.push("The skill file doesn't start with name and description between --- lines.");
     if (!/^(\.claude\/skills\/[a-z0-9-]+\/SKILL\.md|CLAUDE\.md)$/.test(page.skill.path)) out.push("The skill path must be .claude/skills/<name>/SKILL.md or CLAUDE.md.");
   }
+  if (isRules(page)) {
+    const l = test.learn, open = [...new Set(page.skill!.text.match(/\[[^\]\n]+\]/g) ?? [])];
+    if (!l?.task || !l.fix || !l.again) out.push("learn needs task, fix and again.");
+    else for (const b of open) if (!l.fill[b]) out.push(`learn.fill has no answer for ${b}.`);
+    if (page.steps.length !== 1 || !page.steps[0].text.includes(page.skill!.text.trim())) out.push("A CLAUDE.md page has one step, and its text holds the whole file exactly as in skill.");
+    return [...new Set(out)];
+  }
   page.steps.forEach((s, k) => { for (const b of s.text.match(/\[paste[^\]\n]*\]/gi) ?? []) if (!test.turns.find((t) => t.step === k)?.fill[b]) out.push(`The test doesn't fill ${b} in step ${k + 1}.`); });
   if (!test.naive) out.push("There is no plain version to compare with.");
   void word;
   return [...new Set(out)];
 }
 
-type Run = { outputs: string[]; sent: string[]; naive: string };
+type Run = { outputs: string[]; sent: string[]; naive: string; news: boolean[]; problems?: string[] };
+
+/** Tries a CLAUDE.md the way Claude Code uses it: read at every start, and Claude can change it. The model
+ *  is told it's Claude Code and hands back file changes in a tag, which are really applied before the next chat. */
+export const applyWrite = (answer: string, file: string) => { const m = [...answer.matchAll(/<write>\n?([\s\S]*?)<\/write>/g)].at(-1); return m ? `${m[1].trim()}\n` : file; };
+async function tryRules(spend: Spend, model: string, page: Page, learn: Learn, pageText: string): Promise<Run> {
+  let file = "";
+  const sys = () => `You are Claude Code, working in a founder's folder. ${file ? `You read CLAUDE.md when you start. This is what it says now:\n<file>\n${file}</file>` : "There is no CLAUDE.md yet."}\nYou can create or change CLAUDE.md. To do it, put the whole new file between <write> and </write> in your answer. Only do that when the founder or the file asks for it. Answer the founder in plain text.`;
+  const put = (t: string) => t.replace(/\{\{PAGE\}\}/g, () => pageText);
+  const sent: string[] = [], outputs: string[] = [], ask = async (msg: string, chatSoFar = "") => {
+    const a = (await chat(spend, model, sys(), chatSoFar ? `The chat so far:\n${chatSoFar}\n\nTheir new message:\n${msg}` : msg, { maxTokens: 6000, label: "giveaway try" })).trim();
+    sent.push(msg); outputs.push(a); return a;
+  };
+  const problems: string[] = [], tidy = (a: string, what: string) => `${a.replace(/<write>[\s\S]*?<\/write>/g, "").trim()}\n\n[${what}]`;
+  // Setting it up: the page's own words, then the founder's answers.
+  const paste = page.steps[0].text;
+  const asked = await ask(paste);
+  file = applyWrite(asked, file);
+  const answers = Object.entries(learn.fill).map(([blank, v]) => `${blank}: ${v}`).join("\n");
+  if (answers) file = applyWrite(await ask(answers, `[founder] ${paste}\n[you] ${asked}`), file);
+  if (!file) return { sent, outputs, naive: "", news: sent.map((_, k) => k === 0), problems: ["Pasting the step didn't save a CLAUDE.md."] };
+  const gaps = Object.keys(learn.fill).filter((b) => file.includes(b));
+  if (gaps.length) problems.push(`The saved file still has blanks: ${gaps.join(", ")}`);
+  const start = file, setup = sent.length;
+  outputs[setup - 1] = tidy(outputs[setup - 1], `CLAUDE.md was saved. It says:\n${file}`);
+  const first = await ask(put(learn.task));
+  const fixed = await ask(learn.fix, `[founder] ${put(learn.task)}\n[you] ${first}`);
+  file = applyWrite(fixed, file);
+  const lines = (t: string) => t.split("\n").map((l) => l.trim()).filter((l) => l && l !== "-");
+  const added = lines(file).filter((l) => !lines(start).includes(l));
+  if (!added.length) problems.push("After the correction, Claude didn't add a rule to CLAUDE.md. Make that line in the file clearer.");
+  if (lines(start).some((l) => !lines(file).includes(l))) problems.push("While adding the rule, Claude changed or lost other lines in CLAUDE.md. Tell it to only add a line.");
+  outputs[setup + 1] = tidy(fixed, `New lines in CLAUDE.md: ${added.join(" / ") || "none"}`);
+  await ask(put(learn.again));
+  const naive = await chat(spend, model, "You are Claude Code, working in a founder's folder. There is no CLAUDE.md.", put(learn.again), { maxTokens: 3000, label: "giveaway plain version" });
+  return { sent, outputs, naive: naive.trim(), news: sent.map((_, k) => k === 0 || k === setup || k === setup + 2), problems };
+}
+
+/** The public page as the rough list a person would paste, for files that sort or plan someone's own work. */
+async function asList(spend: Spend, model: string, pageText: string): Promise<string> {
+  return (await chat(spend, model, "You turn a public page into the rough list its owner would type. Only use what the page says.", `${pageText}\n\nWrite 10 to 14 short lines: the real things this person or team does, the way they'd jot down last week. No headings, no intro, nothing that isn't on the page.`, { maxTokens: 1500, label: "giveaway list" })).trim();
+}
+/** Plays the founder when Claude asks things back. It answers what was really asked. */
+async function standIn(spend: Spend, model: string, history: string, world: string): Promise<string> {
+  return (await chat(spend, model, "You play a busy founder in a test chat with Claude. You only write the founder's next message.", `Your work, for reference:\n${world.slice(0, 5000)}\n\nThe chat so far:\n${history}\n\nReply to what Claude just asked: one to three plain sentences, with concrete everyday details that fit your work (which tool, where, what it looks like). After about five answers, say that's everything and ask for the result. If Claude has already given the finished result, reply with only: DONE`, { maxTokens: 500, label: "giveaway founder" })).trim();
+}
 async function tryIt(spend: Spend, model: string, page: Page, test: Test, pageText: string): Promise<Run> {
   const src = SOURCES[test.source];
   const step = (k: number) => page.steps[k]?.text.replace(/\[\[(\w+)\]\]/g, (_, key) => str(test.values[key]) || page.fields.find((f) => f.key === key)?.placeholder || key) ?? "";
-  const outputs: string[] = [], sent: string[] = [];
+  const outputs: string[] = [], sent: string[] = [], news: boolean[] = [];
+  const rough = JSON.stringify(test).includes("{{LIST}}") ? await asList(spend, model, pageText) : "";
   // The step goes in exactly as it's on the page. Only its blanks are filled, the way a person would.
-  const put = (t: string) => t.replace(/\{\{PAGE\}\}/g, () => `(${src.url})\n${pageText}`).replace(/\{\{OUT(\d)\}\}/g, (_, n) => answers[Number(n) - 1] ?? "");
+  const put = (t: string) => t.replace(/\{\{PAGE\}\}/g, () => `(${src.url})\n${pageText}`).replace(/\{\{LIST\}\}/g, () => rough).replace(/\{\{OUT(\d)\}\}/g, (_, n) => answers[Number(n) - 1] ?? "");
   const answers: string[] = [];   // the last answer in each step
   let history = "";
+  const ask = async (msg: string, at: number, fresh: boolean) => {
+    if (fresh) history = "";
+    sent.push(msg); news.push(fresh);
+    const a = (await chat(spend, model, "You are Claude in a normal chat with a founder. Answer their last message.", history ? `The chat so far:\n${history}\n\nTheir new message:\n${msg}` : msg, { maxTokens: 5000, label: "giveaway try" })).trim();
+    outputs.push(a); answers[at] = a;
+    history += `\n[founder] ${msg}\n[you] ${a}\n`;
+  };
   for (const t of test.turns) {
+    if (t.send === "{{TALK}}") {
+      for (let k = 0; k < 8; k++) {
+        const say = await standIn(spend, model, history.split(pageText).join("[the page]"), rough || pageText);
+        if (/^\W*done\W*$/i.test(say)) break;
+        await ask(say, t.step, false);
+      }
+      continue;
+    }
     let own = step(t.step);
     for (const [blank, v] of Object.entries(t.fill)) own = own.split(blank).join(put(v));
-    const msg = t.send.split("{{STEP}}").map(put).join(own);
-    if (t.new_chat) history = "";
-    sent.push(msg);
-    const a = await chat(spend, model, "You are Claude in a normal chat with a founder. Answer their last message.", history ? `The chat so far:\n${history}\n\nTheir new message:\n${msg}` : msg, { maxTokens: 5000, label: "giveaway try" });
-    outputs.push(a.trim()); answers[t.step] = a.trim();
-    history += `\n[founder] ${msg}\n[you] ${a}\n`;
+    await ask(t.send.split("{{STEP}}").map(put).join(own), t.step, t.new_chat);
   }
   const naive = await chat(spend, model, "You are Claude in a normal chat with a founder.", put(test.naive), { maxTokens: 3000, label: "giveaway plain version" });
-  return { outputs, sent, naive: naive.trim() };
+  return { outputs, sent, naive: naive.trim(), news };
 }
 
 const BUILD = `You make one free file for founders. It is shown on a very simple web page.
@@ -136,11 +204,13 @@ THE PAGE
 Two things that broke files before:
 - When a later step pastes in an answer, the earlier step must end with: give me only the [thing], no notes before or after it.
 - When a step asks for a list of problems, it must say: leave out everything that's fine.
+If the promised file is a CLAUDE.md: "skill" is that file with path "CLAUDE.md", and the page has exactly one step: how says to open Claude Code in their folder, paste this, and answer what it asks. Its text starts with this line: "Save the text below as CLAUDE.md in this folder. Ask me for anything in [brackets] first." After a blank line comes the whole file, exactly as in "skill". Keep "after" to two short sentences. Point to claude.com/claude-code in "after" for people who don't have it yet.
+If the promised file is a guide or a list of levels, the page IS the guide: one step per part, how says what that part looks like and the one move, and text is the thing to paste for it. Never give one prompt that asks Claude to write the guide.
 Use the fewest steps that work. If the file is one thing to paste, it has one step.
 Write the page for a stranger: normal capital letters, plain words, no long dashes, no emojis. Never name Unmuted or Abhinav. Don't promise it always works.`;
 
 const JSON_BUILD = `{"page": {"open": {"h1":"","em":"","sub":"","button":""}, "fields": [{"key":"about","lead":"I'm writing about","placeholder":"a company"}], "steps": [{"title":"","how":"","text":"","new_chat":false}], "after":"", "skill": null, "misses":""},
-"test": {"source":"company", "values": {"about":"PostHog"}, "steps": [{"step":1,"add":"","fill":{},"replies":[]}, {"step":2,"add":"","fill":{"[paste the facts]":"{{OUT1}}"},"replies":[]}], "planted": [], "naive": ""}}`;
+"test": {"source":"company", "values": {"about":"PostHog"}, "steps": [{"step":1,"add":"","fill":{},"replies":[]}, {"step":2,"add":"","fill":{"[paste the facts]":"{{OUT1}}"},"replies":[]}], "planted": [], "naive": "", "learn": null}}`;
 
 async function build(spend: Spend, model: string, it: any, word: string, base: string | null, last: { page: Page; test: Test; problems: string[]; run: Run | null } | null, note: string | null) {
   const r = await chatJson(spend, model, `${VOICE}\n\n---\n\n${BUILD}`, `THE VIDEO
@@ -157,11 +227,11 @@ THE TEST. Someone will send your steps to Claude for real, on a real public page
 - values: a value for each field that fits that page.
 - steps: one entry for EVERY step on your page. The step's text is sent exactly as it is, in a new chat where you said so. You only give:
   "add": text the person would add under it, or "". Where a step asks Claude to open or read pages, add "The page:\\n{{PAGE}}", because the tester can't browse. {{PAGE}} becomes the text of the public page.
-  "fill": what goes in each [paste ...] blank. {{OUT1}} is Claude's last answer in step 1.
-  "replies": if Claude would then ask the person something, or the file only shows its worth after a correction, the next messages a founder would send. Otherwise [].
-- If the file is a rules or instructions file: in "replies", send one small real task, then one correction in plain words, then the same kind of task again. The file worked if Claude wrote the correction down as a rule and kept to it. naive is then the first task alone. The tester can't edit files, so Claude showing the new rule line counts.
+  "fill": what goes in each [paste ...] blank. {{OUT1}} is Claude's last answer in step 1. {{LIST}} is the page turned into the rough list of last week's work that person would paste: use it where the file wants the reader's own week, tasks or notes.
+  "replies": if Claude would then ask the person something, or the file only shows its worth after a correction, the next messages a founder would send. If Claude interviews the person or asks things you can't know now, use ["{{TALK}}"]: a stand-in founder then answers whatever Claude really asks, until it's done. Otherwise [].
+- learn: only when "skill" is a CLAUDE.md, otherwise null. It's tried the way Claude Code uses it: the file is read at every start and Claude can change it. fill: a real-looking answer for every [bracket] in the file, the bracket copied exactly. task: one small writing job, about the public page if it helps ({{PAGE}} is its text). fix: one plain correction a founder would type, about how it was written. again: the same kind of job on something else, sent in a brand new chat, without repeating the correction. steps can then be [].
 - planted: if the file's job is to catch mistakes, add two false sentences to what gets checked (like "fill": {"[paste the draft]": "{{OUT2}} They have 9,000 employees."}) and list both sentences here exactly. Otherwise [].
-- naive: what someone would type without your file for the same job, with {{PAGE}} if it needs it. It is the "before".
+- naive: what someone would type without your file for the same job, with {{PAGE}} or {{LIST}} if it needs it. It is the "before".
 ${last ? `
 YOUR LAST VERSION:
 ${JSON.stringify({ page: { ...last.page, example: undefined }, test: { ...last.test, turns: undefined } }, null, 1)}
@@ -174,10 +244,12 @@ JSON only: ${JSON_BUILD}`, { maxTokens: 24000, label: "giveaway build" });
 }
 
 async function check(spend: Spend, model: string, it: any, page: Page, test: Test, run: Run, pageText: string) {
-  const problems: string[] = [];
-  // Mistakes put there on purpose must come back in the last answer.
-  const last = norm(run.outputs.at(-1) ?? "");
+  const problems: string[] = [...(run.problems ?? [])];
+  // Mistakes put there on purpose must come back in the answer to the message that held them.
   for (const p of test.planted) {
+    const at = run.sent.findIndex((m) => norm(m).includes(norm(p)));
+    if (at < 0) { problems.push(`The test never put this mistake in: "${p.slice(0, 120)}"`); continue; }
+    const last = norm(run.outputs[at] ?? "");
     const words = norm(p).split(" ");
     const hit = words.length < 4 ? last.includes(norm(p)) : words.some((_, k) => k + 4 <= words.length && last.includes(words.slice(k, k + 4).join(" ")));
     if (!hit) problems.push(`It missed a mistake put there on purpose: "${p.slice(0, 120)}"`);
@@ -193,20 +265,24 @@ THE FILE PROMISED: ${it.giveaway}
 THE PAGE:
 ${JSON.stringify({ ...page, example: undefined }, null, 1)}
 
+The founder in this test is a stand-in: details in their messages about how they work are true for this test.
+
 THE REAL PUBLIC PAGE IT WAS TRIED ON (${SOURCES[test.source].url}):
 ${pageText}
 
 WHAT WAS SENT AND WHAT CAME BACK:
-${run.sent.map((s, k) => `--- message ${k + 1}${test.turns[k].new_chat ? " (new chat)" : ""}\n${s.split(pageText).join("[the page text above]").slice(0, 12000)}\n--- answer ${k + 1}\n${run.outputs[k].slice(0, 9000)}`).join("\n")}
+${run.sent.map((s, k) => `--- message ${k + 1}${run.news[k] ? " (new chat)" : ""}\n${s.split(pageText).join("[the page text above]").slice(0, 12000)}\n--- answer ${k + 1}\n${run.outputs[k].slice(0, 9000)}`).join("\n")}
 
 WITHOUT THE FILE, someone typed a plain request and got:
 ${run.naive.slice(0, 2500)}
 ${test.planted.length ? `\nMistakes put in on purpose: ${test.planted.join(" | ")}\n` : ""}
+${isRules(page) ? `
+This file is for Claude Code. It was tried like this: the page's step was pasted, the founder answered, and Claude saved the file. In a new chat Claude got a job, then a correction, and could change the file. Then another new chat started with the changed file and got a similar job. The last answer should keep to the correction without being told again. Lines in [square brackets] at the end of an answer say what really changed in the file.` : ""}
 Answer each with yes or no and one short reason:
 - works: did the whole thing do its job the first time? A small slip in an early step is fine if a later step catches it. Lines that are fine showing up in a list of problems is not fine.
 - true: in the file's FINAL answer, is every claim about the company or page supported by the page? Ignore the plain request, planted mistakes, and mistakes an earlier answer made that the final answer catches.
-- quick: could someone who has never used Claude Code follow the page in ten minutes?
-- match: is the file exactly what the caption promises?
+- quick: could a founder who isn't technical follow the page in ten minutes? They already have whatever the caption says to open (the Claude app, or Claude Code). For a guide in parts, judge only the first part: the rest is for later days.
+- match: does the page give what the caption promises? The page itself is the file. "A page per part" can be one step per part.
 - better: does the file give the person something the plain request doesn't (caught mistakes, a rule kept, their own details, links they can check)? Shorter is not worse.
 - honest: does "misses" name a real limit, without claiming anything that didn't happen here?
 Then copy the most telling part of the plain answer into "before" and of the file's result into "after": exact words, 1 to 6 lines, under 500 letters each.
@@ -228,10 +304,22 @@ async function freeSlug(word: string, itemId: string): Promise<string> {
   throw new Error("no free page address");
 }
 
+const wordOf = (it: any): string | undefined => it?.caption?.match(/comment\s+["“']([^"”']{1,20})["”']/i)?.[1]?.trim();
+
+/** Puts in the file that already passed its test for one of Abhinav's finished scripts. Free. Still needs a yes. */
+export async function useTested(day: string, slot: string): Promise<boolean> {
+  const it = ((await selectRows("loop_items", `select=id,week,caption,giveaway,origin,format&day=eq.${day}&slot=eq.${slot}`)) as any[])[0];
+  const word = wordOf(it), f = word ? (TESTED as Record<string, any>)[word.toLowerCase()] : null;
+  if (!f || it.origin !== "finished" || it.format !== "tutorial" || f.promise !== (it.giveaway ?? "")) return false;
+  if (((await selectRows("loop_giveaways", `select=id&item_id=eq.${it.id}`)) as any[]).length) return false;
+  await insertRows("loop_giveaways", { week: it.week, item_id: it.id, word, slug: await freeSlug(word!, it.id), promise: f.promise, page: f.page, tests: f.tests, status: "ready", reason: null });
+  return true;
+}
+
 /** Makes (or makes again) the file for one tutorial. */
 export async function makeGiveaway(itemId: string, note: string | null = null): Promise<{ status: string; reason?: string; cost: number; rounds: number }> {
   const it = ((await selectRows("loop_items", `select=*&id=eq.${itemId}`)) as any[])[0];
-  const word = it?.caption?.match(/comment\s+["“']([^"”']{1,20})["”']/i)?.[1]?.trim();
+  const word = wordOf(it);
   if (!it || it.format !== "tutorial" || !word) return { status: "none", reason: "That post doesn't promise a file.", cost: 0, rounds: 0 };
   const now = () => new Date().toISOString();
   let row = ((await selectRows("loop_giveaways", `select=*&item_id=eq.${itemId}`)) as any[])[0];
@@ -258,9 +346,9 @@ export async function makeGiveaway(itemId: string, note: string | null = null): 
       tried++;
       await say(`Test ${tried} of 3 on ${SOURCES[test.source].name}`);
       pages[test.source] ??= await readPage(spend, SOURCES[test.source].url);
-      const run = await tryIt(spend, write, page, test, pages[test.source]);
+      const run = isRules(page) ? await tryRules(spend, write, page, test.learn!, pages[test.source]) : await tryIt(spend, write, page, test, pages[test.source]);
       const c = await check(spend, judge, it, page, test, run, pages[test.source]);
-      page.example = { source: SOURCES[test.source].name, url: SOURCES[test.source].url, before: c.before, after: c.after };
+      page.example = { source: SOURCES[test.source].name, url: SOURCES[test.source].url, before: c.before, after: c.after, ...(test.planted.length ? { note: "We added false lines to the draft on purpose, to see if it would catch them." } : {}) };
       best = page;
       tests.push({ round: tried, at: now(), source: SOURCES[test.source].url, planted: test.planted, problems: c.problems, turns: run.sent.map((m, i) => ({ sent: m.split(pages[test.source]).join("[the page text]").slice(0, 2500), got: run.outputs[i].slice(0, 5000) })) });
       if (!c.problems.length) { status = "ready"; reason = ""; break; }

@@ -7,6 +7,7 @@ import { chatJson } from "../llm";
 import { Spend, SpendCapReached } from "../spend";
 import { getSettings, insertRows, selectRows, updateRows } from "../supabase";
 import { carouselWeek, LIB, PLAN, script, type Script } from "./plan";
+import { useTested } from "./giveaway";
 import { ADVICE_EXAMPLES, FACT_LIST, LI_EXAMPLES, SCRIPT_EXAMPLES, VOICE, X_EXAMPLES } from "./voice";
 
 type Draft = Words & { topic: string | null; note: string | null; facts: string[] };
@@ -95,7 +96,7 @@ DRAFTS:
 ${items.map((d, k) => `#${k + 1} (${d.platform} ${d.format})\n${[d.title, d.body, d.caption, ...d.graphics].filter(Boolean).join("\n")}`).join("\n\n---\n\n")}
 
 For each draft list a problem only when you can quote the words:
-1. It says a specific thing happened to someone, or gives a number or measured result, that the facts don't prove. Not a problem: advice, prompts, questions, opinions about how work goes, or saying what a prompt is for. A [bracket] waiting for a real detail is fine.
+1. It says a specific thing happened to someone, or gives a number or measured result, that the facts don't prove. Not a problem: advice, prompts, questions, opinions about how work goes, or saying what a prompt is for. A [bracket] waiting for a real detail is fine. Also a problem: calling a prompt, file or list "ours", "mine" or "the exact one i use" when the facts don't give those words.
 2. It gives nothing usable: no prompt, number, fix or clear thing to do.
 3. It says Claude can do something it can't.
 4. It is about Abhinav's revenue, a client, filming or making social media content, or being against ai.
@@ -215,6 +216,7 @@ export async function writeWeek(week: string): Promise<{ week: string; written: 
       if (key) {
         const f = script(key); const free = !!f.caption;
         await save(week, x, free ? { ...tidy(own(f), x), topic: f.title } : await finishScript(spend, m, f), "finished");
+        if (x.format === "tutorial") await useTested(x.day, x.slot);
         if (free) finished++; else written++;
       } else {
         const [d] = await checkAndRepair(spend, m, await writeSome(spend, m, [x], "It must be about a real system from the facts, or a job a founder does every week.", avoid, x.format === "advice" ? ADVICE_EXAMPLES : SCRIPT_EXAMPLES));

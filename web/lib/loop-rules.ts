@@ -94,6 +94,7 @@ export function checkWords(p: Words): { mustFix: string[]; look: string[] } {
   const n = newNumbers(shown);
   if (n.length) look.push(`Is this number true? ${n.slice(0, 4).join(", ")}`);
   if (/\b(a|one) (founder|client|customer|friend)( of mine)? (told|asked|said|texted|messaged|sent)\b|\bon a call with\b/i.test(own)) look.push("Tells a story about someone. Only keep it if it happened.");
+  if (/\b(looks? like ours|ours looks? like|what ours|(start|top|copy|version) of (ours|mine)|this is (ours|mine)|the exact (one|prompt|file|rules?) (i|we) use)\b/i.test(own)) look.push("Says this is the one you really use. Only keep it if the words are yours.");
   return { mustFix: must, look };
 }
 

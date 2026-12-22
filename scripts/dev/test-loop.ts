@@ -7,7 +7,7 @@ const DB = process.env.SUPABASE_URL;
 const { insertRows, selectRows, updateRows, deleteRows } = await import("../../src/lib/supabase");
 const { sendLoopPost, closeHalfSent, dayPosts } = await import("../../src/lib/loop/poster");
 const { checkWords, easternTime, easternDay, nextMonday, weekSlots } = await import("../../web/lib/loop-rules");
-const { pageProblems } = await import("../../src/lib/loop/giveaway");
+const { applyWrite, pageProblems } = await import("../../src/lib/loop/giveaway");
 
 const real = globalThis.fetch; let calls: { url: string; body: any }[] = []; let fail = false;
 globalThis.fetch = (async (u: any, o: any = {}) => {
@@ -83,6 +83,8 @@ await ok("word rules", () => {
   assert.equal(ig({ caption: 'do this\n\ncomment "go" and i\'ll send it' }).mustFix.length, 0); assert.ok(ig({ caption: 'comment "go"\nbye' }).mustFix.length); assert.ok(ig({ caption: 'a\ncomment "go"', body: "unmuted" }).mustFix.length);
   assert.ok(x('comment "go"', { platform: "linkedin", format: "post" }).mustFix.length); });
 await ok("35 slots, right times, summer time too", () => { const s = weekSlots("2027-01-04"); assert.equal(s.length, 35); assert.equal(new Set(s.map((x) => x.day + x.slot)).size, 35); assert.equal(easternTime("2027-07-05", "19:00"), "2027-07-05T23:00:00.000Z"); assert.equal(easternDay("2027-01-05T03:00:00Z"), "2027-01-04"); assert.equal(nextMonday("2027-01-01"), "2027-01-04"); });
+await ok("claiming a made-up file is yours gets flagged", () => { const c = (body: string) => checkWords({ platform: "linkedin", format: "post", title: null, body, caption: null, graphics: [], screens: [], picture: null, giveaway: null } as any).look.join(); assert.match(c("this is what ours looks like:"), /really use/); assert.match(c("here is the start of ours. copy it:"), /really use/); assert.doesNotMatch(c("here is one you can copy:"), /really use/); });
+await ok("a changed rules file is picked up, and no change leaves it alone", () => { assert.equal(applyWrite("ok\n<write>\na\nb\n</write>", "a\n"), "a\nb\n"); assert.equal(applyWrite("nothing", "a\n"), "a\n"); });
 await ok("a file with a gap is caught before testing", () => { assert.ok(pageProblems({ open: { h1: "", em: "", sub: "", button: "" }, fields: [], steps: [], after: "", skill: null, example: null, misses: "" }, { source: "company", values: {}, turns: [], planted: [], naive: "" }, "x").length >= 4); });
 await deleteRows("loop_weeks", `week=eq.${W}`); await set("loop_posting_on", false);
 console.log(`${n} checks passed`);
