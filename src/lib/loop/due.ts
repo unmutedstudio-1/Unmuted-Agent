@@ -8,13 +8,14 @@ const at = (now: Date, timeZone: string) => {
   return { hour: Number(p.hour), weekday: p.weekday, day: `${p.year}-${p.month}-${p.day}` };
 };
 
-/** post: today's posts, from 8:30 New York (the first goes at 9:00). Later hours catch a switch turned on
+/** post: today's posts, from the 7:30 New York run. Trigger.dev can start it 25 minutes late and the first
+ *  post goes at 9:00, so it starts early and sleeps. Later hours catch a switch turned on
  *  during the day. friday: next week's writing, from 7:00 on Friday in India. Each starts once: the caller
  *  uses the day or week as the key. */
 export function dueLoopJobs(now: Date, s: Record<string, unknown>): { post: string | null; friday: string | null } {
   const ny = at(now, "America/New_York"), india = at(now, "Asia/Kolkata");
   return {
-    post: !loopBlocked(s) && ny.hour >= 8 && ny.hour < 19 ? easternDay(now) : null,
+    post: !loopBlocked(s) && ny.hour >= 7 && ny.hour < 19 ? easternDay(now) : null,
     friday: s.loop_friday_on === true && s.pause_everything !== true && india.weekday === "Fri" && india.hour >= 7 && india.hour < 12 ? nextMonday(india.day) : null,
   };
 }

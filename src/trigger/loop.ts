@@ -1,7 +1,7 @@
 // The Unmuted Loop's cloud jobs, all on the smallest machine.
 // - loop-write, loop-rewrite, loop-giveaway: only when a button on This week or Giveaways is pressed.
 // - loop-friday, Fridays 07:00 IST: writes next week and makes its files. Off until loop_friday_on.
-// - loop-poster, 08:30 New York: sleeps until each of today's times and sends approved posts. Off until loop_posting_on.
+// - loop-poster, 07:30 New York: sleeps until each of today's times and sends approved posts. Off until loop_posting_on.
 // The last two have no timer of their own (the plan's 10 are used): the hourly reply-watcher starts them,
 // see lib/loop/due.ts. Sleeping isn't billed. About 35 runs a month.
 import { idempotencyKeys, logger, task, wait } from "@trigger.dev/sdk";
