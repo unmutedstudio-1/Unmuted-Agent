@@ -13,12 +13,23 @@ import { Refresh, WriteButton } from "./Live";
 const dayName = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 const short = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-async function Body({ searchParams }: { searchParams: Promise<{ week?: string; show?: string }> }) {
+type Query = { week?: string; show?: string; on?: string };
+const PLACES = [["", "All"], ["x", "X"], ["linkedin", "LinkedIn"], ["instagram", "Instagram"]] as const;
+const SHOWS = [["", "Everything"], ["left", "Needs my yes"], ["approved", "Approved"]] as const;
+
+async function Body({ searchParams }: { searchParams: Promise<Query> }) {
   const q = await searchParams;
   await requireOwner();
   const week = goodWeek(q.week) ?? currentWeek();
   const w = await loadWeek(week);
-  const left = q.show === "left";
+  const on = PLACES.find(([k]) => k === q.on)?.[0] ?? "", show = SHOWS.find(([k]) => k === q.show)?.[0] ?? "";
+  const inPlace = (i: { platform: string }, k: string) => !k || i.platform === k;
+  const inShow = (i: { status: string }, k: string) => !k || (i.status === "draft") === (k === "left");
+  const link = (to: { week?: string; on?: string; show?: string }) => {
+    const v = { week, on, show, ...to };
+    return `/week?week=${v.week}${v.on ? `&on=${v.on}` : ""}${v.show ? `&show=${v.show}` : ""}`;
+  };
+  const shown = w.items.filter((i) => inPlace(i, on) && inShow(i, show));
   const days = Array.from({ length: 7 }, (_, k) => plusDays(week, k));
   const missing = w.total - w.items.length;
 
@@ -27,9 +38,9 @@ async function Body({ searchParams }: { searchParams: Promise<{ week?: string; s
       <Refresh on={w.busy} />
       <h1 className="up-display up-rise text-[clamp(2rem,4.6vw,2.8rem)] leading-[1.02]">Your week. {em("Nothing goes out without your yes.")}</h1>
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        {week > FIRST_WEEK && <Link href={`/week?week=${plusDays(week, -7)}`} className="up-btn up-btn-ghost px-4 py-2 text-[0.9rem]">← {short(plusDays(week, -7))}</Link>}
+        {week > FIRST_WEEK && <Link href={link({ week: plusDays(week, -7) })} className="up-btn up-btn-ghost px-4 py-2 text-[0.9rem]">← {short(plusDays(week, -7))}</Link>}
         <span className="up-pill up-pill-accent">{short(week)} to {short(plusDays(week, 6))}</span>
-        <Link href={`/week?week=${plusDays(week, 7)}`} className="up-btn up-btn-ghost px-4 py-2 text-[0.9rem]">{short(plusDays(week, 7))} →</Link>
+        <Link href={link({ week: plusDays(week, 7) })} className="up-btn up-btn-ghost px-4 py-2 text-[0.9rem]">{short(plusDays(week, 7))} →</Link>
       </div>
 
       <div className="up-card mt-6 p-5 sm:p-6" style={{ borderRadius: 24 }}>
@@ -40,14 +51,24 @@ async function Body({ searchParams }: { searchParams: Promise<{ week?: string; s
         {missing > 0 && <div className="mt-5"><WriteButton week={week} busy={w.writing} label={w.items.length ? `Write the missing ${missing}` : "Write the week"}
           cost={week === FIRST_WEEK ? "Free: this week uses your finished posts and scripts." : "Costs about 50 cents to $1, and stops at $2."} /></div>}
         {!!w.items.length && <div className="mt-5 flex flex-wrap items-center gap-2 text-[0.9rem]">
-          <Link href={`/week?week=${week}${left ? "" : "&show=left"}`} className="up-btn up-btn-ghost px-4 py-2 text-[0.9rem]">{left ? "Show all" : "Show only what needs me"}</Link>
           <Link href={`/giveaways?week=${week}`} className="up-btn up-btn-ghost px-4 py-2 text-[0.9rem]">Files</Link>
           {Number(w.row?.cost_usd ?? 0) > 0 && <span className="up-mute">Writing cost ${Number(w.row!.cost_usd).toFixed(2)}</span>}
         </div>}
       </div>
 
+      {!!w.items.length && <nav aria-label="Filter posts" className="up-card mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 p-3" style={{ borderRadius: 24 }}>
+        {([["on", PLACES], ["show", SHOWS]] as const).map(([key, all]) => <div key={key} className="flex flex-wrap gap-1.5">
+          {all.map(([k, label]) => {
+            const active = k === (key === "on" ? on : show);
+            const n = w.items.filter((i) => key === "on" ? inPlace(i, k) && inShow(i, show) : inPlace(i, on) && inShow(i, k)).length;
+            return <Link key={k} href={link({ [key]: k })} scroll={false} aria-current={active ? "true" : undefined}
+              className={`up-btn ${active ? "up-btn-light" : "up-btn-ghost"} px-3.5 py-1.5 text-[0.88rem]`}>{label} <span className="opacity-60">{n}</span></Link>;
+          })}
+        </div>)}
+      </nav>}
+
       {days.map((d) => {
-        const items = w.items.filter((i) => i.day === d && (!left || i.status !== "approved"));
+        const items = shown.filter((i) => i.day === d);
         if (!items.length) return null;
         return (
           <section key={d} className="mt-12">
@@ -56,11 +77,11 @@ async function Body({ searchParams }: { searchParams: Promise<{ week?: string; s
           </section>
         );
       })}
-      {left && w.approved === w.total && <p className="mt-10">All done. Every post and script has your yes.</p>}
+      {!!w.items.length && !shown.length && <p className="mt-10">{show === "left" ? "Nothing here needs your yes." : show === "approved" ? "Nothing approved here yet." : "Nothing here this week."}</p>}
     </main>
   );
 }
 
-export default function Week({ searchParams }: { searchParams: Promise<{ week?: string; show?: string }> }) {
+export default function Week({ searchParams }: { searchParams: Promise<Query> }) {
   return <><Nav active="week" /><Suspense fallback={<p className="up-mute mx-auto max-w-[820px] px-5 pt-16">Loading…</p>}><Body searchParams={searchParams} /></Suspense></>;
 }
