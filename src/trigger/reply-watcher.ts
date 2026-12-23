@@ -13,6 +13,7 @@ import { planOpens } from "../lib/plan-opens";
 import { applySignals } from "../lib/signals";
 import { flushHeld } from "../lib/telegram";
 import { catchUpPosts } from "../lib/content/poster";
+import { startLoopJobs } from "./loop";
 import { pollPilotReplies, runPilotEmails } from "../lib/pilot-emails";
 
 export const replyWatcher = schedules.task({
@@ -20,7 +21,9 @@ export const replyWatcher = schedules.task({
   cron: { pattern: "0 * * * *", timezone: "Asia/Kolkata" },
   machine: "micro",
   maxDuration: 240,
-  run: async () => {
+  run: async (payload) => {
+    // The weekly loop's posting and Friday writing. First, so nothing below can hold it up.
+    const loop = await startLoopJobs(payload.timestamp).catch((e) => `error: ${(e as Error).message}`);
     const gmail = (await sources()).length ? await pollAll() : "no mailbox connected yet";
     // A bounce found just now can pause its mailbox before the next send (10.5).
     const paused = (await sources()).some((x) => x.role === "sending") ? await bounceCheck() : [];
@@ -35,6 +38,6 @@ export const replyWatcher = schedules.task({
     const pilotReplies = await pollPilotReplies().catch((e) => `error: ${(e as Error).message}`);
     const pilotMail = await runPilotEmails().catch((e) => `error: ${(e as Error).message}`);
     const flushed = await flushHeld();
-    return { gmail, autoPaused: paused, deskReplies: desk, planOpens: plan, signals, posts, pilotReplies, pilotMail, alertsFlushed: flushed };
+    return { loop, gmail, autoPaused: paused, deskReplies: desk, planOpens: plan, signals, posts, pilotReplies, pilotMail, alertsFlushed: flushed };
   },
 });

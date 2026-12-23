@@ -1,11 +1,11 @@
 // The Unmuted Loop's cloud jobs, all on the smallest machine.
 // - loop-write, loop-rewrite, loop-giveaway: only when a button on This week or Giveaways is pressed.
 // - loop-friday, Fridays 07:00 IST: writes next week and makes its files. Off until loop_friday_on.
-// - loop-poster, 08:50 New York: sleeps until each of today's times and sends approved posts. Off until loop_posting_on.
-// Sleeping isn't billed. About 35 scheduled runs a month.
-import { logger, schedules, task, wait } from "@trigger.dev/sdk";
-import { easternDay, nextMonday } from "../../web/lib/loop-rules";
-import { todayIst } from "../lib/dates";
+// - loop-poster, 08:30 New York: sleeps until each of today's times and sends approved posts. Off until loop_posting_on.
+// The last two have no timer of their own (the plan's 10 are used): the hourly reply-watcher starts them,
+// see lib/loop/due.ts. Sleeping isn't billed. About 35 runs a month.
+import { idempotencyKeys, logger, task, wait } from "@trigger.dev/sdk";
+import { dueLoopJobs } from "../lib/loop/due";
 import { makeGiveaway } from "../lib/loop/giveaway";
 import { closeHalfSent, dayPosts, loopBlocked, sendLoopPost } from "../lib/loop/poster";
 import { rewriteItem, writeWeek } from "../lib/loop/write";
@@ -18,13 +18,12 @@ export const loopWrite = task({ id: "loop-write", ...small, queue: { concurrency
 export const loopRewrite = task({ id: "loop-rewrite", ...small, run: async (p: { id: string; note: string }) => rewriteItem(p.id, p.note) });
 export const loopGiveaway = task({ id: "loop-giveaway", ...small, queue: { concurrencyLimit: 2 }, run: async (p: { id: string; note?: string | null }) => makeGiveaway(p.id, p.note ?? null) });
 
-export const loopFriday = schedules.task({
+export const loopFriday = task({
   id: "loop-friday", ...small, maxDuration: 3500,
-  cron: { pattern: "0 7 * * 5", timezone: "Asia/Kolkata" },
-  run: async () => {
+  queue: { concurrencyLimit: 1 },
+  run: async ({ week }: { week: string }) => {
     const s = await getSettings();
     if (s.loop_friday_on !== true || s.pause_everything === true) return { skipped: "the Friday writer is off in Settings" };
-    const week = nextMonday(todayIst());
     const w = await writeWeek(week);
     const tut = (await selectRows("loop_items", `select=id&week=eq.${week}&format=eq.tutorial&order=slot_at.asc`)) as any[];
     const made = new Set(((await selectRows("loop_giveaways", `select=item_id&week=eq.${week}`)) as any[]).map((g) => g.item_id));
@@ -36,11 +35,9 @@ export const loopFriday = schedules.task({
   },
 });
 
-export const loopPoster = schedules.task({
+export const loopPoster = task({
   id: "loop-poster", ...small, queue: { concurrencyLimit: 1 },
-  cron: { pattern: "50 8 * * *", timezone: "America/New_York" },
-  run: async (payload) => {
-    const day = easternDay(payload.timestamp);
+  run: async ({ day }: { day: string }) => {
     const off = loopBlocked(await getSettings());
     if (off) return { skipped: off };
     await closeHalfSent(day);
@@ -54,3 +51,12 @@ export const loopPoster = schedules.task({
     return { day, out };
   },
 });
+
+/** Called every hour by the reply-watcher. The key makes each day's posting and each week's writing start once. */
+export async function startLoopJobs(now: Date) {
+  const due = dueLoopJobs(now, await getSettings());
+  const once = (name: string) => idempotencyKeys.create(name, { scope: "global" });
+  if (due.post) await loopPoster.trigger({ day: due.post }, { idempotencyKey: await once(`loop-post-${due.post}`) });
+  if (due.friday) await loopFriday.trigger({ week: due.friday }, { idempotencyKey: await once(`loop-friday-${due.friday}`) });
+  return due;
+}
