@@ -135,7 +135,7 @@ export async function approveFile(id: string, seen: string) {
     const by = await requireOwner();
     const { data, error } = await db().from("loop_giveaways").update({ status: "approved", approved_at: new Date().toISOString(), approved_by: by }).eq("id", id).eq("status", "ready").eq("updated_at", seen).select("id");
     if (error) throw new Error(error.message);
-    if (!data?.length) { done(); throw new Error("Only a file that passed its test can get a yes, and it must be the version on your screen. Reload and look again."); }
+    if (!data?.length) { done(); throw new Error("Only a finished file can get a yes, and it must be the version on your screen. Reload and look again."); }
     return done();
   });
 }

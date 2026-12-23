@@ -15,11 +15,11 @@ export default function FileButtons({ g, making }: { g: Giveaway; making: boolea
       <div className="flex flex-wrap gap-2">
         {g.status === "approved" ? <button type="button" disabled={pending} className="up-btn up-btn-ghost px-4 py-2" onClick={() => run(() => takeFileBack(g.id))}>Take my yes back</button>
           : <>{g.status === "ready" && <button type="button" disabled={pending} className="up-btn up-btn-light px-5 py-2.5" onClick={() => run(() => approveFile(g.id, g.updated_at))}>Approve the file</button>}
-            {g.item_id && <button type="button" disabled={pending} className="up-btn up-btn-ghost px-4 py-2" onClick={() => setAsk(!ask)}>Change it and test again</button>}</>}
+            {g.item_id && <button type="button" disabled={pending} className="up-btn up-btn-ghost px-4 py-2" onClick={() => setAsk(!ask)}>Change with a note</button>}</>}
       </div>
       {ask && <form className="mt-4" action={(f) => run(() => makeFile(g.item_id!, String(f.get("note") ?? "")))}>
         <label className="block"><span className="up-mute text-[0.82rem]">What should change? Leave it empty to just try again.</span><textarea name="note" rows={3} className="up-input mt-1.5" /></label>
-        <button disabled={pending} className="up-btn up-btn-light mt-3 px-5 py-2.5">Make and test (up to $1)</button>
+        <button disabled={pending} className="up-btn up-btn-light mt-3 px-5 py-2.5">Write it again (about 5 cents)</button>
       </form>}
       {err && <p role="alert" className="mt-3 text-[0.92rem]" style={{ color: "var(--you-fg)" }}>{err}</p>}
     </div>

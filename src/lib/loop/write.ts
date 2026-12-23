@@ -7,7 +7,7 @@ import { chatJson } from "../llm";
 import { Spend, SpendCapReached } from "../spend";
 import { getSettings, insertRows, selectRows, updateRows } from "../supabase";
 import { carouselWeek, LIB, PLAN, script, type Script } from "./plan";
-import { useTested } from "./giveaway";
+import { useSaved } from "./giveaway";
 import { ADVICE_EXAMPLES, FACT_LIST, LI_EXAMPLES, SCRIPT_EXAMPLES, VOICE, X_EXAMPLES } from "./voice";
 
 type Draft = Words & { topic: string | null; note: string | null; facts: string[] };
@@ -216,7 +216,7 @@ export async function writeWeek(week: string): Promise<{ week: string; written: 
       if (key) {
         const f = script(key); const free = !!f.caption;
         await save(week, x, free ? { ...tidy(own(f), x), topic: f.title } : await finishScript(spend, m, f), "finished");
-        if (x.format === "tutorial") await useTested(x.day, x.slot);
+        if (x.format === "tutorial") await useSaved(x.day, x.slot);
         if (free) finished++; else written++;
       } else {
         const [d] = await checkAndRepair(spend, m, await writeSome(spend, m, [x], "It must be about a real system from the facts, or a job a founder does every week.", avoid, x.format === "advice" ? ADVICE_EXAMPLES : SCRIPT_EXAMPLES));

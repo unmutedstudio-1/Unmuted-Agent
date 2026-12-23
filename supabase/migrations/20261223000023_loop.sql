@@ -81,7 +81,7 @@ create table if not exists public.loop_giveaways (
   slug         text not null unique check (slug ~ '^[a-z0-9-]{1,60}$'),
   promise      text not null,
   page         jsonb,                                  -- everything the website page shows
-  tests        jsonb not null default '[]'::jsonb,     -- each round: what was tried, what came back, what was wrong
+  tests        jsonb not null default '[]'::jsonb,     -- not used now: files are written, then read by Abhinav
   status       text not null default 'making' check (status in ('making', 'held', 'ready', 'approved')),
   reason       text,                                   -- why it was held, or what's being done
   started_at   timestamptz,
@@ -167,6 +167,6 @@ revoke all on public.loop_weeks, public.loop_items from anon, authenticated;
 insert into public.settings (key, value, description) values
   ('loop_friday_on', 'false', 'Unmuted Loop: write next week by itself on Friday mornings. While off, the button on This week still works.'),
   ('loop_posting_on', 'false', 'Unmuted Loop: send approved posts to X and LinkedIn at their times. While off, nothing goes out.'),
-  ('loop_giveaway_cap_usd', '1', 'Hard cap on making and testing one giveaway.'),
+  ('loop_giveaway_cap_usd', '0.3', 'Hard cap on writing one giveaway.'),
   ('loop_week_cap_usd', '2', 'Hard cap on the writing cost of one week.')
 on conflict (key) do nothing;

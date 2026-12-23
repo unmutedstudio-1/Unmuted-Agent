@@ -69,8 +69,8 @@ export default function Card({ i, file, fileMaking, mustFix, look, past }: { i: 
 
       {i.format === "tutorial" && mode === "read" && <Part label="The file it promises">
         <p>{i.giveaway}</p>
-        <p className="mt-1">{fileMaking ? <span className="up-mute">{file?.reason ?? "Being made"}...</span> : file ? <Link href={`/giveaways?week=${i.week}#${file.id}`} className="underline underline-offset-4">{{ approved: "✓ Approved", ready: "Passed its test. Read it and say yes", held: "Held: not good enough yet", making: "Stopped halfway. Try again" }[file.status]}</Link>
-          : <button type="button" className={B} disabled={pending || !!mustFix.length} onClick={() => run(() => makeFile(i.id, null))}>{pending ? "Starting..." : "Make and test the file (up to $1)"}</button>}</p>
+        <p className="mt-1">{fileMaking ? <span className="up-mute">{file?.reason ?? "Being made"}...</span> : file ? <Link href={`/giveaways?week=${i.week}#${file.id}`} className="underline underline-offset-4">{{ approved: "✓ Approved", ready: "Ready. Read it and say yes", held: "Couldn't finish it. See why", making: "Stopped halfway. Try again" }[file.status]}</Link>
+          : <button type="button" className={B} disabled={pending || !!mustFix.length} onClick={() => run(() => makeFile(i.id, null))}>{pending ? "Starting..." : "Make the file (about 5 cents)"}</button>}</p>
       </Part>}
 
       {mode === "read" && !gone && (mustFix.length > 0 || look.length > 0 || i.note || i.work_error || i.post_error) && (

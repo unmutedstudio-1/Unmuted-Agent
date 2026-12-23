@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { writeWeekNow } from "./actions";
 import { Chevron } from "@/components/ui";
 
-/** Looks again every few seconds while something is being written or tested. */
+/** Looks again every few seconds while something is being written. */
 export function Refresh({ on }: { on: boolean }) {
   const router = useRouter();
   useEffect(() => { if (!on) return; const t = setInterval(() => router.refresh(), 4000); return () => clearInterval(t); }, [on, router]);

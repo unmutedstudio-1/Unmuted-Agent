@@ -64,7 +64,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ saved?: string; 
             <Switch k="loop_posting_on" value={s.loop_posting_on === true} title="Weekly posting"
               help="Sends the X and LinkedIn posts you approved on This week, at their times. X costs about 45 cents a week." />
             <Switch k="loop_friday_on" value={s.loop_friday_on === true} title="Friday writer"
-              help="Every Friday at 7 AM it writes next week and makes its files. About $1 to $3 a week. Nothing goes out without your yes." />
+              help="Every Friday at 7 AM it writes next week and makes its files. About 50 cents to $1 a week. Nothing goes out without your yes." />
             <Switch k="content_paused" value={s.content_paused !== false} invert title="Old daily writer"
               help="Writes tomorrow's X and LinkedIn posts at 9 PM, about $0.10 a day. They show on Today for the veto window. Turn off auto-posting in the old app first." />
             <Switch k="content_posting" value={s.content_posting === true} title="Old daily posting"
