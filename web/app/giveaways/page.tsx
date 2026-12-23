@@ -36,11 +36,35 @@ function File({ g, people }: { g: Giveaway; people: { name: string; email: strin
   );
 }
 
+/** Everyone who got any file, once each, newest first. Read in blocks because one read stops at 1,000 rows. */
+async function everyone() {
+  const all = new Map<string, { name: string; email: string; words: string[] }>();
+  for (let at = 0; ; at += 1000) {
+    const { data, error } = await db().from("loop_contacts").select("slug,name,email").order("last_at", { ascending: false }).order("id").range(at, at + 999);
+    if (error) throw new Error(error.message);
+    for (const c of data ?? []) { const x = all.get(c.email); if (!x) all.set(c.email, { name: c.name, email: c.email, words: [c.slug] }); else if (!x.words.includes(c.slug)) x.words.push(c.slug); }
+    if ((data?.length ?? 0) < 1000) return [...all.values()];
+  }
+}
+
+function Everyone({ list }: { list: { name: string; email: string; words: string[] }[] }) {
+  return (
+    <section className="up-card mt-6 p-5 sm:p-6" style={{ borderRadius: 24 }}>
+      <div className="flex flex-wrap items-center justify-between gap-3"><p className="up-display text-[1.4rem]">{list.length} {list.length === 1 ? "email" : "emails"} so far</p>
+        {!!list.length && <Copy label="Copy all emails" text={list.map((x) => x.email).join("\n")} />}</div>
+      <p className="up-mute mt-2 text-[0.92rem]">Everyone who got any file, once each. Nothing emails them.</p>
+      {!!list.length && <details className="mt-3"><summary className="cursor-pointer font-medium">See everyone</summary>
+        <ul className="mt-3 space-y-1.5 text-[0.92rem]">{list.map((x) => <li key={x.email} className="break-words">{x.name} · {x.email} <span className="up-mute">· {x.words.join(", ")}</span></li>)}</ul></details>}
+    </section>
+  );
+}
+
 async function Body({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
   const q = await searchParams;
   await requireOwner();
   const week = goodWeek(q.week) ?? currentWeek();
   const w = await loadWeek(week);
+  const list = await everyone();
   const slugs = w.files.map((f) => f.slug);
   const { data: people } = slugs.length ? await db().from("loop_contacts").select("slug,name,email").in("slug", slugs).order("first_at", { ascending: false }) : { data: [] };
   return (
@@ -48,6 +72,7 @@ async function Body({ searchParams }: { searchParams: Promise<{ week?: string }>
       <Refresh on={w.files.some(making)} />
       <h1 className="up-display up-rise text-[clamp(2rem,4.6vw,2.8rem)] leading-[1.02]">Giveaways. {em("Nobody gets one without your yes.")}</h1>
       <p className="up-mute mt-3">Week of {week}. <Link href={`/week?week=${week}`} className="underline underline-offset-4">Back to the week</Link></p>
+      <Everyone list={list} />
       {!w.files.length && <p className="mt-8">No files yet. Open a tutorial on This week and press &quot;Make the file&quot;.</p>}
       <div className="mt-8 space-y-6">{w.files.map((g) => <File key={g.id} g={g} people={(people ?? []).filter((x) => x.slug === g.slug)} />)}</div>
     </main>
